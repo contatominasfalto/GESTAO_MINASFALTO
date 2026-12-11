@@ -78,19 +78,19 @@ async function collectSaidas() {
         const price = Number(row.valorUnitario);
         const total = Number(row.valorTotal);
         const bags = Math.round(total / price);
-        if (!decimal(row.valorUnitario) || price <= 0 || !decimal(row.valorTotal) ||
-            !Number.isSafeInteger(bags) || Math.abs(price * bags - total) > 0.005) {
-          throw new Error(`Pedido ${id_ped}, ticket ${ticket}: valor e preço da saída não determinam sacos inteiros.`);
-        }
-        quantity = bags;
+        quantity = decimal(row.valorUnitario) && price > 0 && decimal(row.valorTotal) &&
+          Number.isSafeInteger(bags) && Math.abs(price * bags - total) <= 0.005 ? bags : null;
       }
       if (!ticket || !filial || !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
           ![id_ped, id_material].every(id => /^[1-9]\d*$/.test(id)) ||
-          !decimal(quantity) || !decimal(value) || (unidade === "SC" && !Number.isSafeInteger(Number(quantity))) ||
+          !decimal(value) ||
           saidas.has(id_saida)) {
         throw new Error("A saída tem campo obrigatório ausente, inválido ou chave repetida.");
       }
-      saidas.set(id_saida, { id_saida, id_ped, id_material, unidade, quantidade: Number(quantity), valor_liquido: Number(value) });
+      const quantidade = decimal(quantity) && (unidade !== "SC" || Number.isSafeInteger(Number(quantity)))
+        ? Number(quantity) : null;
+      if (quantidade === null) console.warn(`Quantidade a conferir: pedido ${id_ped}, ticket ${ticket}, unidade ${unidade}.`);
+      saidas.set(id_saida, { id_saida, id_ped, id_material, unidade, quantidade, valor_liquido: Number(value) });
     }
   }
   return [...saidas.values()];
@@ -148,7 +148,7 @@ try {
   console.log(JSON.stringify({ pedidos: orderGroups.size, itens: items.size, grupos: expected.size }));
   if (includeSaidas) {
     const saidas = await collectSaidas();
-    console.log(JSON.stringify({ saidas: saidas.length }));
+    console.log(JSON.stringify({ saidas: saidas.length, quantidadesAConferir: saidas.filter(row => row.quantidade === null).length }));
     if (apply) {
       const ordersPath = join(output, "pedidos.json");
       const saidasPath = join(output, "saidas.json");

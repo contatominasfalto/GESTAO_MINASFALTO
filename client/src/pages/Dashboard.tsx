@@ -142,7 +142,7 @@ export default function Dashboard() {
   const homologation = authConfig?.commercialHomologation === true;
   const columns = homologation ? [
     ...tableColumns.slice(0, 8),
-    { key: "saldoTapFacil" as const, label: "Saldo Tap F?cil (sacos)" },
+    { key: "saldoTapFacil" as const, label: "Saldo Tap Fácil (sacos)" },
     { key: "saldoGranel" as const, label: "Saldo a granel (t)" },
     ...tableColumns.slice(8),
   ] : tableColumns;
@@ -253,7 +253,8 @@ export default function Dashboard() {
   };
 
   const pendentes = visiblePedidos.filter(pedido => "pendente" in pedido && pedido.pendente);
-  const hasPendingTotals = pendentes.every(pedido => "saldoTapFacil" in pedido && pedido.saldoTapFacil != null && pedido.saldoGranel != null);
+  const missingSacos = pendentes.filter(pedido => !("saldoTapFacil" in pedido) || pedido.saldoTapFacil == null).length;
+  const missingToneladas = pendentes.filter(pedido => !("saldoGranel" in pedido) || pedido.saldoGranel == null).length;
   const pendingTotals = pendentes.reduce((total, pedido) => ({
     sacos: total.sacos + ("saldoTapFacil" in pedido ? numberValue(pedido.saldoTapFacil) : 0),
     toneladas: total.toneladas + ("saldoGranel" in pedido ? numberValue(pedido.saldoGranel) : 0),
@@ -483,8 +484,8 @@ export default function Dashboard() {
                       <td className="num">{formatDecimal(pedido.qtdeTapFacil)}</td>
                       <td className="num">{formatDecimal(pedido.qtdeGranel, 3)}</td>
                       {homologation && <>
-                        <td className="num">{"saldoTapFacil" in pedido && pedido.saldoTapFacil != null ? formatDecimal(pedido.saldoTapFacil) : "?"}</td>
-                        <td className="num">{"saldoGranel" in pedido && pedido.saldoGranel != null ? formatDecimal(pedido.saldoGranel, 3) : "?"}</td>
+                        <td className="num">{"saldoTapFacil" in pedido && pedido.saldoTapFacil != null ? formatDecimal(pedido.saldoTapFacil) : "A conferir"}</td>
+                        <td className="num">{"saldoGranel" in pedido && pedido.saldoGranel != null ? formatDecimal(pedido.saldoGranel, 3) : "A conferir"}</td>
                       </>}
                       <td className="num">{homologation && pedido.totalPedido == null ? "—" : formatCurrency(pedido.totalPedido)}</td>
                       <td className="num">{homologation && pedido.saldo == null ? "—" : formatCurrency(pedido.saldo)}</td>
@@ -501,8 +502,8 @@ export default function Dashboard() {
       <footer className="desktop-footer">
         {homologation ? <div className="desktop-subtotals">
           <strong>SUBTOTAL PENDENTE DOS PEDIDOS EXIBIDOS:</strong>
-          <span>Tap F?cil (sacos): <b>{hasPendingTotals ? formatDecimal(pendingTotals.sacos) : "?"}</b></span>
-          <span>A Granel (t): <b>{hasPendingTotals ? formatDecimal(pendingTotals.toneladas, 3) : "?"}</b></span>
+          <span>Tap Fácil (sacos): <b>{formatDecimal(pendingTotals.sacos)}</b>{missingSacos > 0 && ` (${missingSacos} a conferir)`}</span>
+          <span>A Granel (t): <b>{formatDecimal(pendingTotals.toneladas, 3)}</b>{missingToneladas > 0 && ` (${missingToneladas} a conferir)`}</span>
         </div> : <div className="desktop-subtotals">
           <strong>SUBTOTAL DOS PEDIDOS EXIBIDOS:</strong>
           <span>Tap Fácil (sacos): <b>{formatDecimal(totals.tapFacil)}</b></span>

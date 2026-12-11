@@ -64,8 +64,8 @@ async function main() {
     if (!Array.isArray(saidas) || saidas.length !== count || saidas.some(row => {
       if (!row || typeof row.id_saida !== "string" || !row.id_saida.trim() || ids.has(row.id_saida) ||
           !isId(row.id_ped) || !isId(row.id_material) || !["SC", "TN"].includes(row.unidade) ||
-          !Number.isFinite(row.quantidade) || row.quantidade < 0 ||
-          (row.unidade === "SC" && !Number.isSafeInteger(row.quantidade)) ||
+          (row.quantidade !== null && (!Number.isFinite(row.quantidade) || row.quantidade < 0 ||
+          (row.unidade === "SC" && !Number.isSafeInteger(row.quantidade)))) ||
           !Number.isFinite(row.valor_liquido) || row.valor_liquido < 0) return true;
       ids.add(row.id_saida);
       return false;
