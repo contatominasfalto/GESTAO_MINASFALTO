@@ -1,0 +1,25 @@
+{
+  "engineRunConfiguration": {
+    "Local": {
+      "mitigate_buffer_deadlocks": true,
+      "wait_time": "20",
+      "rowset_size": "50000",
+      "safe_mode": false,
+      "show_feedback": false,
+      "buffer_deadlock_spill_directory": "",
+      "detect_buffer_deadlocks": true,
+      "feedback_size": "50000",
+      "sample_size": "100",
+      "sample_type_in_gui": "Random",
+      "topo_sort": false,
+      "gather_metrics": false,
+      "transactional": false
+    }
+  },
+  "defaultSelection": true,
+  "configurationVariables": [],
+  "name": "local",
+  "description": "",
+  "dataProfile": "first-last",
+  "executionInfoLocationName": ""
+}

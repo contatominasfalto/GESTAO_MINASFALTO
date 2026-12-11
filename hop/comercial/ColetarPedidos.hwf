@@ -1,0 +1,207 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<workflow>
+  <name>ColetarPedidos</name>
+  <name_sync_with_filename>Y</name_sync_with_filename>
+  <parameters>
+    <parameter>
+      <name>STATUS_PEDIDO</name>
+      <default_value></default_value>
+    </parameter>
+    <parameter>
+      <name>TAMANHO_PAGINA</name>
+      <default_value>1000</default_value>
+    </parameter>
+  </parameters>
+  <actions>
+    <action>
+      <repeat>N</repeat>
+      <schedulerType>0</schedulerType>
+      <intervalSeconds>0</intervalSeconds>
+      <intervalMinutes>60</intervalMinutes>
+      <DayOfMonth>1</DayOfMonth>
+      <weekDay>1</weekDay>
+      <minutes>0</minutes>
+      <hour>12</hour>
+      <doNotWaitOnFirstExecution>N</doNotWaitOnFirstExecution>
+      <name>Start</name>
+      <description />
+      <type>SPECIAL</type>
+      <attributes />
+      <xloc>48</xloc>
+      <yloc>240</yloc>
+      <parallel>N</parallel>
+      <attributes_hac />
+    </action>
+    <action>
+      <filename>${PROJECT_HOME}/01_PrepararPaginasPedidos.hpl</filename>
+      <params_from_previous>N</params_from_previous>
+      <exec_per_row>N</exec_per_row>
+      <clear_rows>Y</clear_rows>
+      <clear_files>N</clear_files>
+      <create_parent_folder>N</create_parent_folder>
+      <set_logfile>N</set_logfile>
+      <set_append_logfile>N</set_append_logfile>
+      <logfile />
+      <logext />
+      <add_date>N</add_date>
+      <add_time>N</add_time>
+      <loglevel>Basic</loglevel>
+      <wait_until_finished>Y</wait_until_finished>
+      <wait_timeout />
+      <parameters>
+        <pass_all_parameters>Y</pass_all_parameters>
+      </parameters>
+      <run_configuration>local</run_configuration>
+      <name>Preparar paginas dos tipos 1 e 2</name>
+      <type>PIPELINE</type>
+      <attributes />
+      <xloc>300</xloc>
+      <yloc>180</yloc>
+      <parallel>N</parallel>
+      <attributes_hac />
+    </action>
+    <action>
+      <filename>${PROJECT_HOME}/02_ConsultarPaginaPedidos.hpl</filename>
+      <params_from_previous>N</params_from_previous>
+      <exec_per_row>Y</exec_per_row>
+      <clear_rows>N</clear_rows>
+      <clear_files>N</clear_files>
+      <create_parent_folder>N</create_parent_folder>
+      <set_logfile>N</set_logfile>
+      <set_append_logfile>N</set_append_logfile>
+      <logfile />
+      <logext />
+      <add_date>N</add_date>
+      <add_time>N</add_time>
+      <loglevel>Basic</loglevel>
+      <wait_until_finished>Y</wait_until_finished>
+      <wait_timeout />
+      <parameters>
+        <pass_all_parameters>Y</pass_all_parameters>
+        <parameter>
+          <name>PAGINA</name>
+          <stream_name>pagina</stream_name>
+          <value />
+        </parameter>
+        <parameter>
+          <name>TAMANHO_PAGINA</name>
+          <stream_name>tamanho_pagina</stream_name>
+          <value />
+        </parameter>
+        <parameter>
+          <name>STATUS_PEDIDO</name>
+          <stream_name>consulta_status</stream_name>
+          <value />
+        </parameter>
+        <parameter>
+          <name>TIPO_PEDIDO</name>
+          <stream_name>consulta_tipo</stream_name>
+          <value />
+        </parameter>
+      </parameters>
+      <run_configuration>local</run_configuration>
+      <name>Consultar todas as paginas</name>
+      <type>PIPELINE</type>
+      <attributes />
+      <xloc>750</xloc>
+      <yloc>180</yloc>
+      <parallel>N</parallel>
+      <attributes_hac />
+    </action>
+    <action>
+      <name>Ha paginas para consultar</name>
+      <type>EVAL</type>
+      <parallel>N</parallel>
+      <xloc>520</xloc>
+      <yloc>180</yloc>
+      <script>var rows = previous_result.getRows();
+var count = rows == null ? 0 : rows.size();
+action.logBasic('Paginas planejadas: ' + count);
+count &gt; 0;</script>
+    </action>
+    <action>
+      <name>Concluido</name>
+      <description />
+      <type>SUCCESS</type>
+      <attributes />
+      <xloc>1000</xloc>
+      <yloc>180</yloc>
+      <parallel>N</parallel>
+      <attributes_hac />
+    </action>
+    <action>
+      <name>Sem pedidos nos tipos 1 e 2</name>
+      <description />
+      <type>SUCCESS</type>
+      <attributes />
+      <xloc>520</xloc>
+      <yloc>380</yloc>
+      <parallel>N</parallel>
+      <attributes_hac />
+    </action>
+    <action>
+      <message>A consulta de pedidos falhou. A coleta nao deve ser considerada completa.</message>
+      <loglevel>Error</loglevel>
+      <name>Falha na consulta</name>
+      <description />
+      <type>ABORT</type>
+      <attributes />
+      <xloc>750</xloc>
+      <yloc>420</yloc>
+      <parallel>N</parallel>
+      <attributes_hac />
+    </action>
+  </actions>
+  <hops>
+    <hop>
+      <from>Start</from>
+      <to>Preparar paginas dos tipos 1 e 2</to>
+      <enabled>Y</enabled>
+      <evaluation>Y</evaluation>
+      <unconditional>Y</unconditional>
+    </hop>
+    <hop>
+      <from>Preparar paginas dos tipos 1 e 2</from>
+      <to>Ha paginas para consultar</to>
+      <enabled>Y</enabled>
+      <evaluation>Y</evaluation>
+      <unconditional>N</unconditional>
+    </hop>
+    <hop>
+      <from>Preparar paginas dos tipos 1 e 2</from>
+      <to>Falha na consulta</to>
+      <enabled>Y</enabled>
+      <evaluation>N</evaluation>
+      <unconditional>N</unconditional>
+    </hop>
+    <hop>
+      <from>Ha paginas para consultar</from>
+      <to>Consultar todas as paginas</to>
+      <enabled>Y</enabled>
+      <evaluation>Y</evaluation>
+      <unconditional>N</unconditional>
+    </hop>
+    <hop>
+      <from>Ha paginas para consultar</from>
+      <to>Sem pedidos nos tipos 1 e 2</to>
+      <enabled>Y</enabled>
+      <evaluation>N</evaluation>
+      <unconditional>N</unconditional>
+    </hop>
+    <hop>
+      <from>Consultar todas as paginas</from>
+      <to>Concluido</to>
+      <enabled>Y</enabled>
+      <evaluation>Y</evaluation>
+      <unconditional>N</unconditional>
+    </hop>
+    <hop>
+      <from>Consultar todas as paginas</from>
+      <to>Falha na consulta</to>
+      <enabled>Y</enabled>
+      <evaluation>N</evaluation>
+      <unconditional>N</unconditional>
+    </hop>
+  </hops>
+  <notepads />
+</workflow>

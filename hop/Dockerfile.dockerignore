@@ -1,0 +1,7 @@
+**
+!hop/
+!hop/Dockerfile
+!hop/comercial/
+!hop/comercial/**
+!scripts/
+!scripts/validate-commercial-hop-run.mjs
