@@ -5,7 +5,7 @@ import type { TrpcContext } from "./context";
 import { assertPermission } from "../access-control-db";
 import { isMasterIdentity, permissionTargetForProcedure } from "../../shared/access-control";
 import { recordAudit } from "../system-audit";
-import { isCommercialHomologation } from "../commercial-homologation";
+import { isCommercialHomologation, isHomologationAdmin } from "../commercial-homologation";
 
 const t = initTRPC.context<TrpcContext>().create({
   transformer: superjson,
@@ -24,7 +24,8 @@ const auditMutation = t.middleware(async (opts) => {
   const details = { path: opts.path, input, user: context.user || loginIdentity, ipAddress: request?.ip || request?.socket?.remoteAddress, userAgent: request?.headers?.["user-agent"] };
   try {
     const result = await opts.next();
-    await recordAudit({ ...details, result: "success" });
+    if (result.ok) await recordAudit({ ...details, result: "success" });
+    else await recordAudit({ ...details, result: "error", error: result.error });
     return result;
   } catch (error) {
     await recordAudit({ ...details, result: "error", error });
@@ -68,7 +69,8 @@ export const protectedProcedure = t.procedure.use(requireUser).use(requireEffect
 
 export const masterProcedure = t.procedure.use(requireUser).use(
   t.middleware(async ({ ctx, next }) => {
-    if (isCommercialHomologation() || !isMasterIdentity(ctx.user)) {
+    const master = isCommercialHomologation() ? ctx.user && isHomologationAdmin(ctx.user) : isMasterIdentity(ctx.user);
+    if (!master) {
       throw new TRPCError({ code: "FORBIDDEN", message: "Acesso exclusivo do usuário master admfull." });
     }
     return next({ ctx: { ...ctx, user: ctx.user } });

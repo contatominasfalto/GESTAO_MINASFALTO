@@ -130,7 +130,7 @@ function Router() {
       </Route>
       <Route path={"/compras"}>{modulePage("compras", "Controle de Cotação", <Compras />)}</Route>
       <Route path={"/controle-usuarios"}>{permissions.can("usuarios", "access") ? <ControleUsuarios /> : denied}</Route>
-      <Route path={"/rastreabilidade"}>{isAdmfull ? homologation ? pending("Rastreabilidade") : <Rastreabilidade /> : denied}</Route>
+      <Route path={"/rastreabilidade"}>{isAdmfull ? <Rastreabilidade /> : denied}</Route>
       <Route path={"/login"}>
         <Home />
       </Route>

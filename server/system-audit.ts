@@ -1,12 +1,12 @@
 import type mysql from "mysql2/promise";
 import { getMysqlPool } from "./db";
-import { isCommercialHomologation } from "./commercial-homologation";
+import { getHomologationPool, isCommercialHomologation } from "./commercial-homologation";
 
 const MODULE_LABELS: Record<string, string> = {
   pedidos: "Comercial", contatos: "Comercial", historico: "Comercial", atividadesComerciais: "Comercial",
   estoque: "Estoque", pedidosObras: "Custo Obras", despesasTabelaGeral: "Custo Obras",
   licitacoes: "Licitações", alimentacao: "Alimentação", userManagement: "Controle de Usuários",
-  crti: "Integração CRTI", auth: "Autenticação",
+  crti: "Integração CRTI", auth: "Autenticação", compras: "Controle de Cotação",
 };
 
 const SECRET_KEYS = /password|senha|secret|token|authorization|cookie/i;
@@ -48,35 +48,59 @@ export async function recordAudit(event: {
   path: string; input?: unknown; user?: any; result: "success" | "error"; error?: unknown;
   ipAddress?: string | null; userAgent?: string | null;
 }) {
-  if (isCommercialHomologation()) {
-    console.info("[Auditoria Comercial]", JSON.stringify({
-      path: event.path, userId: event.user?.id ?? null, result: event.result,
-    }));
-    return;
-  }
   try {
-    await ensureSchema();
-    const pool = await getMysqlPool();
     const [root, ...segments] = event.path.split(".");
     const action = segments.at(-1) || root;
     const entityId = identity(event.input);
     const module = MODULE_LABELS[root] || root;
     const description = `${event.result === "success" ? "Operação concluída" : "Falha na operação"}: ${action}`;
-    await pool.execute(`INSERT INTO \`system_audit_log\`
-      (\`userId\`,\`username\`,\`displayName\`,\`module\`,\`action\`,\`procedurePath\`,\`entityType\`,\`entityId\`,\`description\`,\`result\`,\`ipAddress\`,\`userAgent\`,\`inputData\`,\`errorMessage\`)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, [
-      event.user?.id || null, event.user?.username || null, event.user?.name || null, module, action, event.path,
+    const values = [
+      event.user?.id ?? null, event.user?.username || null, event.user?.name || null, module, action, event.path,
       segments.length > 1 ? segments.at(-2) : root, entityId == null ? null : String(entityId), description, event.result,
       event.ipAddress || null, event.userAgent?.slice(0, 500) || null,
       event.input === undefined ? null : JSON.stringify(sanitize(event.input)),
       event.error instanceof Error ? event.error.message.slice(0, 4000) : event.error ? String(event.error).slice(0, 4000) : null,
-    ]);
+    ];
+    if (isCommercialHomologation()) {
+      await getHomologationPool().query(`INSERT INTO crti_homologacao.system_audit_log
+        ("userId",username,"displayName",module,action,"procedurePath","entityType","entityId",description,result,"ipAddress","userAgent","inputData","errorMessage")
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`, values);
+      return;
+    }
+    await ensureSchema();
+    const pool = await getMysqlPool();
+    await pool.execute(`INSERT INTO \`system_audit_log\`
+      (\`userId\`,\`username\`,\`displayName\`,\`module\`,\`action\`,\`procedurePath\`,\`entityType\`,\`entityId\`,\`description\`,\`result\`,\`ipAddress\`,\`userAgent\`,\`inputData\`,\`errorMessage\`)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, values);
   } catch (error) {
-    console.error("[Rastreabilidade] Não foi possível registrar o evento:", error);
+    console.error("[Rastreabilidade] Não foi possível registrar o evento:", isCommercialHomologation()
+      ? (error as { code?: string })?.code ?? "indisponível" : error);
   }
 }
 
-export async function listAudit(filters: { search?: string; module?: string; result?: string; start?: string; end?: string; page: number; pageSize: number }) {
+type AuditFilters = { search?: string; module?: string; result?: string; start?: string; end?: string; page: number; pageSize: number };
+
+async function listHomologationAudit(filters: AuditFilters) {
+  const pool = getHomologationPool();
+  const table = "crti_homologacao.system_audit_log";
+  const where = `WHERE ($1::text IS NULL OR strpos(lower(concat_ws(' ',username,"displayName",action,description,"entityId")),lower($1)) > 0)
+    AND ($2::text IS NULL OR module=$2) AND ($3::text IS NULL OR result=$3)
+    AND ($4::date IS NULL OR "occurredAt">=($4::date::timestamp AT TIME ZONE 'America/Sao_Paulo'))
+    AND ($5::date IS NULL OR "occurredAt"<(($5::date + 1)::timestamp AT TIME ZONE 'America/Sao_Paulo'))`;
+  const params = [filters.search ?? null, filters.module ?? null, filters.result ?? null,
+    filters.start ?? null, filters.end ?? null];
+  const offset = (filters.page - 1) * filters.pageSize;
+  const [items, count, modules] = await Promise.all([
+    pool.query(`SELECT * FROM ${table} ${where} ORDER BY "occurredAt" DESC,id DESC LIMIT $6 OFFSET $7`,
+      [...params, filters.pageSize, offset]),
+    pool.query<{ total: string }>(`SELECT count(*) AS total FROM ${table} ${where}`, params),
+    pool.query<{ module: string }>(`SELECT DISTINCT module FROM ${table} ORDER BY module`),
+  ]);
+  return { items: items.rows, total: Number(count.rows[0]?.total ?? 0), modules: modules.rows.map(row => row.module) };
+}
+
+export async function listAudit(filters: AuditFilters) {
+  if (isCommercialHomologation()) return listHomologationAudit(filters);
   await ensureSchema();
   const pool = await getMysqlPool();
   const where: string[] = ["1=1"];
