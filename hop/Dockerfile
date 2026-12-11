@@ -1,4 +1,4 @@
-FROM node:22-bookworm-slim AS node
+FROM node:22-alpine AS node
 WORKDIR /deps
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --ignore-scripts
@@ -6,6 +6,7 @@ RUN npm ci --omit=dev --ignore-scripts
 FROM apache/hop:2.20.0
 
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
+RUN /usr/local/bin/node --version && test -x /opt/hop/hop-run.sh
 WORKDIR /app
 COPY --from=node /deps/node_modules ./node_modules
 COPY hop/comercial ./hop/comercial
@@ -14,4 +15,4 @@ ENV HOP_OPTIONS="-Xms128m -Xmx1024m"
 ENV COMMERCIAL_HOP_EXECUTABLE="/usr/local/bin/node"
 ENV COMMERCIAL_HOP_ARGS='["scripts/validate-commercial-hop-run.mjs","--apply"]'
 ENTRYPOINT ["/usr/local/bin/node"]
-CMD ["scripts/validate-commercial-hop-run.mjs"]
+CMD ["scripts/validate-commercial-hop-run.mjs", "--stay-alive"]

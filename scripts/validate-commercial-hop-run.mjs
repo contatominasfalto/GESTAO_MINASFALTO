@@ -164,3 +164,10 @@ try {
 } finally {
   await rm(workdir, { recursive: true, force: true });
 }
+
+if (process.argv.includes("--stay-alive")) {
+  console.log("Validação concluída. Worker em espera.");
+  const timer = setInterval(() => {}, 60_000);
+  process.once("SIGTERM", () => clearInterval(timer));
+  process.once("SIGINT", () => clearInterval(timer));
+}
