@@ -243,7 +243,8 @@ export async function getEffectivePermission(user: User, resourceKey: string, ac
     }
     const allowed = (resourceKey === "inicio" && ["access", "read"].includes(actionKey)) ||
       (resourceKey === "comercial" && ["access", "read", "sync"].includes(actionKey)) ||
-      (resourceKey === "estoque" && ["access", "read", "create", "update", "delete"].includes(actionKey));
+      (resourceKey === "estoque" && ["access", "read", "create", "update", "delete"].includes(actionKey)) ||
+      (resourceKey === "alimentacao" && ["access", "read", "create", "update", "delete", "export", "manage"].includes(actionKey));
     if (!allowed) return "deny";
     if (isHomologationAdmin(user)) return "allow";
     return await findHomologationPermission(user, resourceKey, actionKey) ??

@@ -1,5 +1,4 @@
-import type mysql from "mysql2/promise";
-import { getMysqlPool } from "./db";
+import { getAlimentacaoPool } from "./alimentacao-database";
 import { dinheiro, totalGrupo, totalItem } from "./alimentacao-rules";
 
 export type Filtros = {
@@ -42,16 +41,16 @@ function whereRelatorio(f: Filtros) {
 }
 
 export async function cadastros() {
-  const pool = await getMysqlPool();
+  const pool = await getAlimentacaoPool();
   const [[funcionarios], [fornecedores], [custos]] = await Promise.all([
     pool.query(
       "SELECT id,nome,setor,ativo FROM alimentacao_funcionarios WHERE excluido_em IS NULL ORDER BY ativo DESC,nome"
     ),
     pool.query(
-      "SELECT id,nome,valor_refeicao valorRefeicao,ativo FROM alimentacao_fornecedores WHERE excluido_em IS NULL ORDER BY ativo DESC,nome"
+      "SELECT id,nome,valor_refeicao \"valorRefeicao\",ativo FROM alimentacao_fornecedores WHERE excluido_em IS NULL ORDER BY ativo DESC,nome"
     ),
     pool.query(
-      "SELECT id,descricao,categoria,valor,data_custo dataCusto FROM alimentacao_custos_extras WHERE excluido_em IS NULL ORDER BY data_custo DESC,id DESC"
+      "SELECT id,descricao,categoria,valor,DATE_FORMAT(data_custo,'%Y-%m-%d') \"dataCusto\" FROM alimentacao_custos_extras WHERE excluido_em IS NULL ORDER BY data_custo DESC,id DESC"
     ),
   ]);
   return { funcionarios, fornecedores, custos } as any;
@@ -63,10 +62,10 @@ export async function salvarFuncionario(data: {
   setor: string;
   ativo: boolean;
 }) {
-  const pool = await getMysqlPool();
+  const pool = await getAlimentacaoPool();
   if (data.id)
     await pool.execute(
-      "UPDATE alimentacao_funcionarios SET nome=?,setor=?,ativo=? WHERE id=?",
+      "UPDATE alimentacao_funcionarios SET atualizado_em=NOW(),nome=?,setor=?,ativo=? WHERE id=?",
       [data.nome.trim(), data.setor.trim(), data.ativo, data.id]
     );
   else
@@ -82,20 +81,20 @@ export async function excluirFuncionario(
   motivo: string,
   usuario: string
 ) {
-  const pool = await getMysqlPool();
-  const [vinculos] = await pool.query<mysql.RowDataPacket[]>(
+  const pool = await getAlimentacaoPool();
+  const [vinculos] = await pool.query(
     "SELECT COUNT(*) total FROM alimentacao_lancamento_itens WHERE funcionario_id=?",
     [id]
   );
   if (Number(vinculos[0]?.total || 0) > 0) {
-    const [result] = await pool.execute<mysql.ResultSetHeader>(
-      "UPDATE alimentacao_funcionarios SET ativo=FALSE,excluido_em=NOW(),excluido_por=?,motivo_exclusao=? WHERE id=? AND excluido_em IS NULL",
+    const [result] = await pool.execute(
+      "UPDATE alimentacao_funcionarios SET ativo=FALSE,atualizado_em=NOW(),excluido_em=NOW(),excluido_por=?,motivo_exclusao=? WHERE id=? AND excluido_em IS NULL",
       [usuario, motivo, id]
     );
     if (!result.affectedRows) throw new Error("Funcionário não encontrado.");
     return { ok: true, tipoExclusao: "logica" as const };
   }
-  const [result] = await pool.execute<mysql.ResultSetHeader>(
+  const [result] = await pool.execute(
     "DELETE FROM alimentacao_funcionarios WHERE id=?",
     [id]
   );
@@ -109,10 +108,10 @@ export async function salvarFornecedor(data: {
   valorRefeicao: number;
   ativo: boolean;
 }) {
-  const pool = await getMysqlPool();
+  const pool = await getAlimentacaoPool();
   if (data.id)
     await pool.execute(
-      "UPDATE alimentacao_fornecedores SET nome=?,valor_refeicao=?,ativo=? WHERE id=?",
+      "UPDATE alimentacao_fornecedores SET atualizado_em=NOW(),nome=?,valor_refeicao=?,ativo=? WHERE id=?",
       [data.nome.trim(), dinheiro(data.valorRefeicao), data.ativo, data.id]
     );
   else
@@ -128,20 +127,20 @@ export async function excluirFornecedor(
   motivo: string,
   usuario: string
 ) {
-  const pool = await getMysqlPool();
-  const [vinculos] = await pool.query<mysql.RowDataPacket[]>(
+  const pool = await getAlimentacaoPool();
+  const [vinculos] = await pool.query(
     "SELECT COUNT(*) total FROM alimentacao_lancamentos WHERE fornecedor_id=?",
     [id]
   );
   if (Number(vinculos[0]?.total || 0) > 0) {
-    const [result] = await pool.execute<mysql.ResultSetHeader>(
-      "UPDATE alimentacao_fornecedores SET ativo=FALSE,excluido_em=NOW(),excluido_por=?,motivo_exclusao=? WHERE id=? AND excluido_em IS NULL",
+    const [result] = await pool.execute(
+      "UPDATE alimentacao_fornecedores SET ativo=FALSE,atualizado_em=NOW(),excluido_em=NOW(),excluido_por=?,motivo_exclusao=? WHERE id=? AND excluido_em IS NULL",
       [usuario, motivo, id]
     );
     if (!result.affectedRows) throw new Error("Fornecedor não encontrado.");
     return { ok: true, tipoExclusao: "logica" as const };
   }
-  const [result] = await pool.execute<mysql.ResultSetHeader>(
+  const [result] = await pool.execute(
     "DELETE FROM alimentacao_fornecedores WHERE id=?",
     [id]
   );
@@ -159,10 +158,10 @@ export async function salvarCusto(
   },
   usuario: string
 ) {
-  const pool = await getMysqlPool();
+  const pool = await getAlimentacaoPool();
   if (data.id) {
-    const [result] = await pool.execute<mysql.ResultSetHeader>(
-      "UPDATE alimentacao_custos_extras SET descricao=?,categoria=?,valor=?,data_custo=? WHERE id=? AND excluido_em IS NULL",
+    const [result] = await pool.execute(
+      "UPDATE alimentacao_custos_extras SET atualizado_em=NOW(),descricao=?,categoria=?,valor=?,data_custo=? WHERE id=? AND excluido_em IS NULL",
       [
         data.descricao.trim(),
         data.categoria.trim(),
@@ -192,9 +191,9 @@ export async function excluirCusto(
   motivo: string,
   usuario: string
 ) {
-  const pool = await getMysqlPool();
-  const [result] = await pool.execute<mysql.ResultSetHeader>(
-    "UPDATE alimentacao_custos_extras SET excluido_em=NOW(),excluido_por=?,motivo_exclusao=? WHERE id=? AND excluido_em IS NULL",
+  const pool = await getAlimentacaoPool();
+  const [result] = await pool.execute(
+    "UPDATE alimentacao_custos_extras SET atualizado_em=NOW(),excluido_em=NOW(),excluido_por=?,motivo_exclusao=? WHERE id=? AND excluido_em IS NULL",
     [usuario, motivo, id]
   );
   if (!result.affectedRows) throw new Error("Custo extra não encontrado.");
@@ -203,11 +202,12 @@ export async function excluirCusto(
 
 export async function criarLancamento(data: any, usuario: string) {
   totalGrupo(data.itens, data.valorExtra);
-  const pool = await getMysqlPool();
+  const pool = await getAlimentacaoPool();
   const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();
-    const [existing] = await conn.query<mysql.RowDataPacket[]>(
+    await conn.lockLaunchToken?.(data.token);
+    const [existing] = await conn.query(
       "SELECT id FROM alimentacao_lancamentos WHERE token_idempotencia=? FOR UPDATE",
       [data.token]
     );
@@ -215,7 +215,7 @@ export async function criarLancamento(data: any, usuario: string) {
       await conn.commit();
       return { id: existing[0].id, repetido: true };
     }
-    const [forn] = await conn.query<mysql.RowDataPacket[]>(
+    const [forn] = await conn.query(
       "SELECT id,ativo FROM alimentacao_fornecedores WHERE id=? FOR UPDATE",
       [data.fornecedorId]
     );
@@ -226,13 +226,13 @@ export async function criarLancamento(data: any, usuario: string) {
     if (uniqueIds.size !== data.itens.length)
       throw new Error("Funcionário repetido no lançamento.");
     const ids = Array.from(uniqueIds);
-    const [ativos] = await conn.query<mysql.RowDataPacket[]>(
-      `SELECT id FROM alimentacao_funcionarios WHERE ativo=1 AND id IN (${ids.map(() => "?").join(",")}) FOR UPDATE`,
+    const [ativos] = await conn.query(
+      `SELECT id FROM alimentacao_funcionarios WHERE ativo=TRUE AND id IN (${ids.map(() => "?").join(",")}) ORDER BY id FOR UPDATE`,
       ids
     );
     if (ativos.length !== ids.length)
       throw new Error("Há funcionário inexistente ou inativo.");
-    const [result] = await conn.execute<mysql.ResultSetHeader>(
+    const [result] = await conn.execute(
       "INSERT INTO alimentacao_lancamentos(fornecedor_id,numero_nota,tipo,data_refeicao,valor_extra,observacao,token_idempotencia,criado_por,atualizado_por) VALUES(?,?,?,?,?,?,?,?,?)",
       [
         data.fornecedorId,
@@ -274,9 +274,9 @@ export async function excluirLancamento(
   motivo: string,
   usuario: string
 ) {
-  const pool = await getMysqlPool();
-  const [r] = await pool.execute<mysql.ResultSetHeader>(
-    "UPDATE alimentacao_lancamentos SET excluido_em=NOW(),excluido_por=?,motivo_exclusao=? WHERE id=? AND excluido_em IS NULL",
+  const pool = await getAlimentacaoPool();
+  const [r] = await pool.execute(
+    "UPDATE alimentacao_lancamentos SET atualizado_em=NOW(),excluido_em=NOW(),excluido_por=?,motivo_exclusao=? WHERE id=? AND excluido_em IS NULL",
     [usuario, motivo, id]
   );
   if (!r.affectedRows)
@@ -285,14 +285,14 @@ export async function excluirLancamento(
 }
 
 export async function obterLancamento(id: number) {
-  const pool = await getMysqlPool();
-  const [cab] = await pool.query<mysql.RowDataPacket[]>(
-    "SELECT id,fornecedor_id fornecedorId,numero_nota numeroNota,tipo,DATE_FORMAT(data_refeicao,'%Y-%m-%d') dataRefeicao,valor_extra valorExtra,observacao FROM alimentacao_lancamentos WHERE id=? AND excluido_em IS NULL",
+  const pool = await getAlimentacaoPool();
+  const [cab] = await pool.query(
+    "SELECT id,fornecedor_id \"fornecedorId\",numero_nota \"numeroNota\",tipo,DATE_FORMAT(data_refeicao,'%Y-%m-%d') \"dataRefeicao\",valor_extra \"valorExtra\",observacao FROM alimentacao_lancamentos WHERE id=? AND excluido_em IS NULL",
     [id]
   );
   if (!cab[0]) throw new Error("Lançamento não encontrado.");
   const [itens] = await pool.query(
-    "SELECT i.funcionario_id funcionarioId,f.nome,i.quantidade,i.valor_unitario valorUnitario FROM alimentacao_lancamento_itens i JOIN alimentacao_funcionarios f ON f.id=i.funcionario_id WHERE i.lancamento_id=? ORDER BY f.nome",
+    "SELECT i.funcionario_id \"funcionarioId\",f.nome,i.quantidade,i.valor_unitario \"valorUnitario\" FROM alimentacao_lancamento_itens i JOIN alimentacao_funcionarios f ON f.id=i.funcionario_id WHERE i.lancamento_id=? ORDER BY f.nome",
     [id]
   );
   return { ...cab[0], itens } as any;
@@ -304,16 +304,16 @@ export async function atualizarLancamento(
   usuario: string
 ) {
   totalGrupo(data.itens, data.valorExtra);
-  const pool = await getMysqlPool();
+  const pool = await getAlimentacaoPool();
   const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();
-    const [cab] = await conn.query<mysql.RowDataPacket[]>(
+    const [cab] = await conn.query(
       "SELECT id FROM alimentacao_lancamentos WHERE id=? AND excluido_em IS NULL FOR UPDATE",
       [id]
     );
     if (!cab.length) throw new Error("Lançamento não encontrado.");
-    const [forn] = await conn.query<mysql.RowDataPacket[]>(
+    const [forn] = await conn.query(
       "SELECT id,ativo FROM alimentacao_fornecedores WHERE id=? FOR UPDATE",
       [data.fornecedorId]
     );
@@ -323,14 +323,14 @@ export async function atualizarLancamento(
     );
     if (ids.length !== data.itens.length)
       throw new Error("Funcionário repetido no lançamento.");
-    const [funcs] = await conn.query<mysql.RowDataPacket[]>(
-      `SELECT id FROM alimentacao_funcionarios WHERE id IN (${ids.map(() => "?").join(",")}) FOR UPDATE`,
+    const [funcs] = await conn.query(
+      `SELECT id FROM alimentacao_funcionarios WHERE id IN (${ids.map(() => "?").join(",")}) ORDER BY id FOR UPDATE`,
       ids
     );
     if (funcs.length !== ids.length)
       throw new Error("Funcionário inexistente.");
     await conn.execute(
-      "UPDATE alimentacao_lancamentos SET fornecedor_id=?,numero_nota=?,tipo=?,data_refeicao=?,valor_extra=?,observacao=?,atualizado_por=? WHERE id=?",
+      "UPDATE alimentacao_lancamentos SET atualizado_em=NOW(),fornecedor_id=?,numero_nota=?,tipo=?,data_refeicao=?,valor_extra=?,observacao=?,atualizado_por=? WHERE id=?",
       [
         data.fornecedorId,
         data.numeroNota || null,
@@ -368,12 +368,12 @@ export async function atualizarLancamento(
 }
 
 export async function relatorio(f: Filtros = {}) {
-  const pool = await getMysqlPool();
+  const pool = await getAlimentacaoPool();
   const w = whereRelatorio(f);
   const [rows] = await pool.query(
-    `SELECT l.id,DATE_FORMAT(l.data_refeicao,'%Y-%m-%d') dataRefeicao,l.tipo,l.numero_nota numeroNota,l.valor_extra valorExtra,l.observacao,
-    fn.nome funcionario,fn.setor,fo.nome fornecedor,i.quantidade,i.valor_unitario valorUnitario,i.valor_total valorItens,
-    (i.valor_total + CASE WHEN i.id=(SELECT MIN(i2.id) FROM alimentacao_lancamento_itens i2 WHERE i2.lancamento_id=l.id) THEN l.valor_extra ELSE 0 END) valorTotal
+    `SELECT l.id,DATE_FORMAT(l.data_refeicao,'%Y-%m-%d') "dataRefeicao",l.tipo,l.numero_nota "numeroNota",l.valor_extra "valorExtra",l.observacao,
+    fn.nome funcionario,fn.setor,fo.nome fornecedor,i.quantidade,i.valor_unitario "valorUnitario",i.valor_total "valorItens",
+    (i.valor_total + CASE WHEN i.id=(SELECT MIN(i2.id) FROM alimentacao_lancamento_itens i2 WHERE i2.lancamento_id=l.id) THEN l.valor_extra ELSE 0 END) "valorTotal"
     FROM alimentacao_lancamentos l JOIN alimentacao_lancamento_itens i ON i.lancamento_id=l.id JOIN alimentacao_funcionarios fn ON fn.id=i.funcionario_id
     JOIN alimentacao_fornecedores fo ON fo.id=l.fornecedor_id WHERE ${w.sql} ORDER BY l.data_refeicao DESC,l.id DESC,fn.nome`,
     w.values
@@ -382,13 +382,11 @@ export async function relatorio(f: Filtros = {}) {
 }
 
 export async function painel() {
-  const pool = await getMysqlPool();
-  const [metricas] = await pool.query<
-    mysql.RowDataPacket[]
-  >(`SELECT COUNT(DISTINCT l.id) lancamentos,COALESCE(SUM(i.quantidade),0) refeicoes,
-    COALESCE(SUM(i.valor_total)+(SELECT COALESCE(SUM(valor_extra),0) FROM alimentacao_lancamentos WHERE excluido_em IS NULL)+(SELECT COALESCE(SUM(valor),0) FROM alimentacao_custos_extras WHERE excluido_em IS NULL),0) custoTotal,
-    (SELECT COALESCE(SUM(valor),0) FROM alimentacao_custos_extras WHERE excluido_em IS NULL) custosOperacionais,
-    COUNT(DISTINCT i.funcionario_id) funcionariosAtivos FROM alimentacao_lancamentos l JOIN alimentacao_lancamento_itens i ON i.lancamento_id=l.id WHERE l.excluido_em IS NULL`);
+  const pool = await getAlimentacaoPool();
+  const [metricas] = await pool.query(`SELECT COUNT(DISTINCT l.id) lancamentos,COALESCE(SUM(i.quantidade),0) refeicoes,
+    COALESCE(COALESCE(SUM(i.valor_total),0)+(SELECT COALESCE(SUM(valor_extra),0) FROM alimentacao_lancamentos WHERE excluido_em IS NULL)+(SELECT COALESCE(SUM(valor),0) FROM alimentacao_custos_extras WHERE excluido_em IS NULL),0) "custoTotal",
+    (SELECT COALESCE(SUM(valor),0) FROM alimentacao_custos_extras WHERE excluido_em IS NULL) "custosOperacionais",
+    COUNT(DISTINCT i.funcionario_id) "funcionariosAtivos" FROM alimentacao_lancamentos l JOIN alimentacao_lancamento_itens i ON i.lancamento_id=l.id WHERE l.excluido_em IS NULL`);
   const [evolucao] = await pool.query(
     `SELECT DATE_FORMAT(l.data_refeicao,'%Y-%m') mes,SUM(i.valor_total)+SUM(CASE WHEN i.id=(SELECT MIN(i2.id) FROM alimentacao_lancamento_itens i2 WHERE i2.lancamento_id=l.id) THEN l.valor_extra ELSE 0 END) total FROM alimentacao_lancamentos l JOIN alimentacao_lancamento_itens i ON i.lancamento_id=l.id WHERE l.excluido_em IS NULL GROUP BY mes ORDER BY mes DESC LIMIT 12`
   );

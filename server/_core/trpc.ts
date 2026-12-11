@@ -53,7 +53,7 @@ const requireUser = t.middleware(async opts => {
 const requireEffectivePermission = t.middleware(async (opts) => {
   const { ctx, next } = opts;
   if (!ctx.user) throw new TRPCError({ code: "UNAUTHORIZED", message: UNAUTHED_ERR_MSG });
-  if (isCommercialHomologation() && ![
+  if (isCommercialHomologation() && !opts.path.startsWith("alimentacao.") && ![
     "auth.permissions", "pedidos.list", "pedidos.statusHomologacao",
     "crti.ultimaAtualizacao", "crti.estadoSincronizacaoHop", "crti.solicitarSincronizacaoHop",
     "userManagement.list", "userManagement.create", "userManagement.update",
@@ -61,6 +61,16 @@ const requireEffectivePermission = t.middleware(async (opts) => {
     "estoque.list", "estoque.create", "estoque.update", "estoque.delete",
   ].includes(opts.path)) throw new TRPCError({ code: "FORBIDDEN", message: "Operação indisponível na homologação Comercial." });
   const target = permissionTargetForProcedure(opts.path, opts.type);
+  if (isCommercialHomologation() && target.resource === "alimentacao") {
+    await assertPermission(ctx.user, "alimentacao", "access");
+    if (target.action === "create" && opts.path.startsWith("alimentacao.salvar")) {
+      const input = await opts.getRawInput();
+      if (input && typeof input === "object" && "id" in input && input.id !== undefined) {
+        await assertPermission(ctx.user, "alimentacao", "update");
+        return next({ ctx: { ...ctx, user: ctx.user } });
+      }
+    }
+  }
   await assertPermission(ctx.user, target.resource, target.action);
   return next({ ctx: { ...ctx, user: ctx.user } });
 });
