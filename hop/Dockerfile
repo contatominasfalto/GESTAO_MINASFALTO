@@ -5,6 +5,10 @@ RUN npm ci --omit=dev --ignore-scripts
 
 FROM apache/hop:2.20.0
 
+USER root
+RUN apk add --no-cache libstdc++ libgcc
+USER hop
+
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
 RUN /usr/local/bin/node --version && test -x /opt/hop/hop-run.sh
 WORKDIR /app
