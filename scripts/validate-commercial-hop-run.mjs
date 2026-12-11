@@ -16,12 +16,13 @@ const apply = process.argv.includes("--apply");
 const saidasInicio = env.CRTI_SAIDAS_DATA_INICIO;
 const quantityField = env.CRTI_SAIDA_SC_QUANTIDADE_CAMPO;
 const valueField = env.CRTI_SAIDA_VALOR_LIQUIDO_CAMPO;
+const quantityFromPrice = !quantityField;
 const includeSaidas = Boolean(saidasInicio || quantityField || valueField || apply);
 const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Sao_Paulo" }).format(new Date());
 if (includeSaidas && (!/^\d{4}-\d{2}-\d{2}$/.test(saidasInicio ?? "") ||
     !Number.isFinite(Date.parse(saidasInicio)) || new Date(saidasInicio).toISOString().slice(0, 10) !== saidasInicio ||
-    saidasInicio > today || ![quantityField, valueField].every(field => /^[A-Za-z][A-Za-z0-9_]*$/.test(field ?? "")))) {
-  throw new Error("Configure a data inicial e os campos CRTI validados de sacos e valor líquido.");
+    saidasInicio > today || ![quantityField ?? "valorTotal", valueField].every(field => /^[A-Za-z][A-Za-z0-9_]*$/.test(field ?? "")))) {
+  throw new Error("Configure a data inicial e o campo CRTI de valor líquido.");
 }
 if (apply && !env.HOP_HOMOLOG_POSTGRES_URL) throw new Error("Configure HOP_HOMOLOG_POSTGRES_URL.");
 
@@ -53,7 +54,7 @@ async function collectSaidas() {
     await rm(pageFile, { force: true });
     await run("ConsultarPaginaSaidas.hpl", [
       `PAGINA=${page}`, `TAMANHO_PAGINA=${limit}`, `DATA_INICIO=${saidasInicio}`, `DATA_FIM=${today}`,
-    ], [`CRTI_SAIDA_SC_QUANTIDADE_CAMPO=${quantityField}`, `CRTI_SAIDA_VALOR_LIQUIDO_CAMPO=${valueField}`]);
+    ], [`CRTI_SAIDA_SC_QUANTIDADE_CAMPO=${quantityField ?? ""}`, `CRTI_SAIDA_VALOR_LIQUIDO_CAMPO=${valueField}`]);
     const data = JSON.parse(await readFile(pageFile, "utf8"));
     total ??= data.total;
     if (data.page !== page || data.total !== total ||
@@ -69,10 +70,20 @@ async function collectSaidas() {
       const filial = String(row.filialMovimento?.id ?? "").trim();
       const date = String(row.data ?? "").slice(0, 10);
       const id_saida = JSON.stringify([filial, date, ticket, id_ped, id_material, unidade]);
-      const quantity = unidade === "SC" ? row.sacos : row.pesoLiquido;
       const value = row.valorLiquido;
       const decimal = v => (typeof v === "number" || (typeof v === "string" && /^\d+(\.\d+)?$/.test(v))) &&
         Number.isFinite(Number(v)) && Number(v) >= 0;
+      let quantity = unidade === "SC" ? row.sacos : row.pesoLiquido;
+      if (unidade === "SC" && quantityFromPrice) {
+        const price = Number(row.valorUnitario);
+        const total = Number(row.valorTotal);
+        const bags = Math.round(total / price);
+        if (!decimal(row.valorUnitario) || price <= 0 || !decimal(row.valorTotal) ||
+            !Number.isSafeInteger(bags) || Math.abs(price * bags - total) > 0.005) {
+          throw new Error(`Pedido ${id_ped}, ticket ${ticket}: valor e preço da saída não determinam sacos inteiros.`);
+        }
+        quantity = bags;
+      }
       if (!ticket || !filial || !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
           ![id_ped, id_material].every(id => /^[1-9]\d*$/.test(id)) ||
           !decimal(quantity) || !decimal(value) || (unidade === "SC" && !Number.isSafeInteger(Number(quantity))) ||

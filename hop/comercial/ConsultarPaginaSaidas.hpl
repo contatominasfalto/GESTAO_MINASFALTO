@@ -398,7 +398,7 @@ var doc = JSON.parse(String(result));
 if (!Array.isArray(doc.data) || !Number.isInteger(doc.totalLength) || doc.totalLength &lt; 0) {
   throw new Error('Resposta paginada de sa?das inv?lida.');
 }
-var fields = ['numeroTicket', 'data', 'pedido', 'tipoPedidoVenda', 'filialMovimento', 'material', 'pesoLiquido'];
+var fields = ['numeroTicket', 'data', 'pedido', 'tipoPedidoVenda', 'filialMovimento', 'material', 'pesoLiquido', 'valorTotal', 'valorUnitario'];
 var quantidade = getVariable('CRTI_SAIDA_SC_QUANTIDADE_CAMPO', '');
 var valor = getVariable('CRTI_SAIDA_VALOR_LIQUIDO_CAMPO', '');
 var rows = doc.data.map(function (row) {
