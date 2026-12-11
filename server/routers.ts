@@ -11,6 +11,7 @@ import {
 import { z } from "zod";
 import * as db from "./db";
 import * as crtiSync from "./crti-sync";
+import { getCommercialHopStatus, requestCommercialHopUpdate } from "./commercial-hop-jobs";
 import * as csvImport from "./csv-import";
 import * as alimentacao from "./alimentacao";
 import * as compras from "./compras";
@@ -1806,6 +1807,11 @@ export const appRouter = router({
   // SINCRONIZAÇÃO CRTI
   // ─────────────────────────────────────────────
   crti: router({
+    estadoSincronizacaoHop: protectedProcedure.query(() => getCommercialHopStatus()),
+    solicitarSincronizacaoHop: protectedProcedure.mutation(({ ctx }) =>
+      requestCommercialHopUpdate(ctx.user.id)
+    ),
+
     ultimaAtualizacao: protectedProcedure.query(() =>
       db.getUltimaSincronizacao()
     ),

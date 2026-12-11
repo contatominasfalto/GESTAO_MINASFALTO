@@ -188,6 +188,9 @@ export function permissionTargetForProcedure(
   path: string,
   type: "query" | "mutation" | "subscription"
 ) {
+  if (path === "crti.estadoSincronizacaoHop" || path === "crti.solicitarSincronizacaoHop")
+    return { resource: "comercial", action: "sync" as PermissionAction };
+
   const root = path.split(".")[0];
   const resource =
     root === "pedidos" ||

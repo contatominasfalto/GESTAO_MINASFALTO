@@ -1522,6 +1522,30 @@ table :is(th, td) :where(a, button, input, select, textarea, label, span, strong
   border-color: #b98a1c;
 }
 
+.home-commercial-sync {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.home-commercial-sync button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border: 1px solid #9eafc1;
+  background: linear-gradient(#ffffff, #dce6f0);
+  color: var(--sap-text);
+  cursor: pointer;
+}
+
+.home-commercial-sync button:disabled {
+  cursor: default;
+  opacity: 0.65;
+}
+
 .home-stage {
   position: relative;
   min-height: 0;
