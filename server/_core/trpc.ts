@@ -56,6 +56,7 @@ const requireEffectivePermission = t.middleware(async (opts) => {
     "auth.permissions", "pedidos.list", "pedidos.statusHomologacao",
     "crti.ultimaAtualizacao", "crti.estadoSincronizacaoHop", "crti.solicitarSincronizacaoHop",
     "userManagement.list", "userManagement.create", "userManagement.update",
+    "userManagement.getUserPermissions", "userManagement.replaceUserPermissions",
   ].includes(opts.path)) throw new TRPCError({ code: "FORBIDDEN", message: "Operação indisponível na homologação Comercial." });
   const target = permissionTargetForProcedure(opts.path, opts.type);
   await assertPermission(ctx.user, target.resource, target.action);

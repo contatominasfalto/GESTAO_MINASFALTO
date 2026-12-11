@@ -35,7 +35,7 @@ export default function ControleUsuarios() {
   const passwordConfirmationInputRef = useRef<HTMLInputElement | null>(null);
 
   const users = trpc.userManagement.list.useQuery(undefined, { enabled: access.can("usuarios", "read"), retry: false });
-  const permissions = trpc.userManagement.getUserPermissions.useQuery(permissionsUser?.id || 1, { enabled: Boolean(permissionsUser) && access.can("usuarios", "read") });
+  const permissions = trpc.userManagement.getUserPermissions.useQuery(permissionsUser?.id || 1, { enabled: Boolean(permissionsUser) && access.can("usuarios", "read"), retry: false });
   const createUser = trpc.userManagement.create.useMutation({ onSuccess: async () => { toast.success("Usuário criado com sucesso."); setEditing(null); setForm(emptyForm); await users.refetch(); }, onError: (error) => toast.error(`Não foi possível criar o usuário: ${error.message}`) });
   const updateUser = trpc.userManagement.update.useMutation({
     onSuccess: async (updated, variables) => {
@@ -51,7 +51,15 @@ export default function ControleUsuarios() {
     onError: (error) => toast.error(`Não foi possível atualizar o usuário: ${error.message}`),
   });
   const archive = trpc.userManagement.deleteOrArchive.useMutation({ onSuccess: async () => { toast.success("Usuário excluído definitivamente do banco de dados."); setArchiveUser(null); setArchiveReason(""); await users.refetch(); }, onError: (error) => toast.error(`Não foi possível excluir o usuário: ${error.message}`) });
-  const replacePermissions = trpc.userManagement.replaceUserPermissions.useMutation({ onSuccess: async () => { toast.success("Permissões salvas com sucesso."); setPermissionsUser(null); await utils.auth.permissions.invalidate(); } });
+  const replacePermissions = trpc.userManagement.replaceUserPermissions.useMutation({
+    onSuccess: async (updated, input) => {
+      utils.userManagement.getUserPermissions.setData(input.userId, updated);
+      toast.success("Permissões salvas com sucesso.");
+      setPermissionsUser(null);
+      await Promise.all([utils.auth.permissions.invalidate(), users.refetch()]);
+    },
+    onError: error => toast.error(`Não foi possível salvar as permissões: ${error.message}`),
+  });
 
   const filtered = useMemo(() => (users.data || []).filter((item: any) => {
     const haystack = `${item.name || ""} ${item.username || ""} ${item.email || ""}`.toLowerCase();
@@ -87,7 +95,7 @@ export default function ControleUsuarios() {
     setPermissionDraft(next);
   };
   const savePermissions = () => {
-    if (!permissionsUser) return;
+    if (!permissionsUser || !permissions.data?.length || permissions.isError) return;
     const entries = (permissions.data || []).map((row: any) => {
       const selected = permissionValue(row);
       return { resourceKey: row.resourceKey, actionKey: row.actionKey, effect: selected === "inherit" ? null : selected };
@@ -127,8 +135,8 @@ export default function ControleUsuarios() {
 
       <Dialog open={Boolean(permissionsUser)} onOpenChange={(open) => !open && setPermissionsUser(null)}><DialogContent className="users-dialog users-permissions-dialog"><DialogHeader><DialogTitle>Permissões — {permissionsUser?.name}</DialogTitle></DialogHeader>
         <p className="users-help">“Herdar do perfil” mantém a regra do perfil funcional. Uma escolha explícita passa a ter precedência.</p><div className="users-permissions-scroll">
-          {permissions.isLoading ? <p>Carregando matriz...</p> : Array.from(new Set((permissions.data || []).map((row: any) => row.resourceKey))).map((resourceKey: any) => { const rows = (permissions.data || []).filter((row: any) => row.resourceKey === resourceKey); return <section className="users-permission-module" key={resourceKey}><header><b>{rows[0]?.resourceLabel}</b><select defaultValue="" onChange={(e) => setModuleEffect(resourceKey, e.target.value as any)}><option value="" disabled>Aplicar ao módulo...</option><option value="inherit">Herdar do perfil</option><option value="allow">Acesso Permitido</option><option value="view">Somente visualização</option><option value="deny">Acesso Negado</option></select></header>{rows.map((row: any) => <div key={row.actionKey}><span>{row.actionLabel}<small>{row.actionKey === "alerts" ? (row.source === "custom" ? "Escolha individual" : "Padrão: Sim") : row.source === "custom" ? "Personalizada" : `Herdada: ${EFFECT_LABELS[row.profileEffect as PermissionEffect]}`}</small></span>{row.actionKey === "alerts" ? <select value={permissionDraft[`${row.resourceKey}:${row.actionKey}`] ?? row.effect} onChange={(e) => setPermissionDraft({ ...permissionDraft, [`${row.resourceKey}:${row.actionKey}`]: e.target.value as PermissionEffect })}><option value="allow">Sim</option><option value="deny">Não</option></select> : <select value={permissionValue(row)} onChange={(e) => setPermissionDraft({ ...permissionDraft, [`${row.resourceKey}:${row.actionKey}`]: e.target.value as any })}><option value="inherit">Herdar do perfil</option><option value="allow">Acesso Permitido</option><option value="view">Somente visualização</option><option value="deny">Acesso Negado</option></select>}</div>)}</section>; })}
-        </div><footer className="users-dialog-footer"><span>{Object.keys(permissionDraft).length} alteração(ões) pendente(s)</span><button onClick={() => setPermissionsUser(null)}>Cancelar</button><button className="users-primary" onClick={savePermissions} disabled={replacePermissions.isPending}>Salvar permissões</button></footer>
+          {permissions.isLoading ? <p>Carregando matriz...</p> : permissions.isError ? <p role="alert">Falha ao carregar as permissões: {permissions.error.message} <button type="button" onClick={() => void permissions.refetch()}>Tentar novamente</button></p> : Array.from(new Set((permissions.data || []).map((row: any) => row.resourceKey))).map((resourceKey: any) => { const rows = (permissions.data || []).filter((row: any) => row.resourceKey === resourceKey); return <section className="users-permission-module" key={resourceKey}><header><b>{rows[0]?.resourceLabel}</b><select defaultValue="" onChange={(e) => setModuleEffect(resourceKey, e.target.value as any)}><option value="" disabled>Aplicar ao módulo...</option><option value="inherit">Herdar do perfil</option><option value="allow">Acesso Permitido</option><option value="view">Somente visualização</option><option value="deny">Acesso Negado</option></select></header>{rows.map((row: any) => <div key={row.actionKey}><span>{row.actionLabel}<small>{row.actionKey === "alerts" ? (row.source === "custom" ? "Escolha individual" : "Padrão: Sim") : row.source === "custom" ? "Personalizada" : `Herdada: ${EFFECT_LABELS[row.profileEffect as PermissionEffect]}`}</small></span>{row.actionKey === "alerts" ? <select value={permissionDraft[`${row.resourceKey}:${row.actionKey}`] ?? row.effect} onChange={(e) => setPermissionDraft({ ...permissionDraft, [`${row.resourceKey}:${row.actionKey}`]: e.target.value as PermissionEffect })}><option value="allow">Sim</option><option value="deny">Não</option></select> : <select value={permissionValue(row)} onChange={(e) => setPermissionDraft({ ...permissionDraft, [`${row.resourceKey}:${row.actionKey}`]: e.target.value as any })}><option value="inherit">Herdar do perfil</option><option value="allow">Acesso Permitido</option><option value="view">Somente visualização</option><option value="deny">Acesso Negado</option></select>}</div>)}</section>; })}
+        </div><footer className="users-dialog-footer"><span>{Object.keys(permissionDraft).length} alteração(ões) pendente(s)</span><button onClick={() => setPermissionsUser(null)}>Cancelar</button><button className="users-primary" onClick={savePermissions} disabled={replacePermissions.isPending || permissions.isLoading || permissions.isError || !permissions.data?.length}>Salvar permissões</button></footer>
       </DialogContent></Dialog>
 
       <Dialog open={Boolean(archiveUser)} onOpenChange={(open) => !open && setArchiveUser(null)}><DialogContent className="users-dialog users-confirm-dialog"><DialogHeader><DialogTitle>Confirmar exclusão definitiva</DialogTitle></DialogHeader><p>O usuário <b>{archiveUser?.name}</b> (@{archiveUser?.username}) e suas permissões serão removidos definitivamente do banco de dados. Esta ação não pode ser desfeita.</p><label>Digite um motivo para confirmar<textarea value={archiveReason} onChange={(e) => setArchiveReason(e.target.value)} maxLength={500} /></label><footer className="users-dialog-footer"><button onClick={() => setArchiveUser(null)}>Cancelar</button><button className="users-danger" disabled={archiveReason.trim().length < 3 || archive.isPending} onClick={() => archive.mutate({ id: archiveUser.id, reason: archiveReason })}>Excluir definitivamente</button></footer></DialogContent></Dialog>

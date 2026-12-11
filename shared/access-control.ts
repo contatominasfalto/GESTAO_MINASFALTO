@@ -267,3 +267,25 @@ export function legacyProfileEffect(
     return resource === "usuarios" ? "deny" : "allow";
   return action === "access" && resource === "inicio" ? "allow" : "deny";
 }
+
+type StoredPermission = { resourceKey: string; actionKey: string; effect: PermissionEffect };
+
+export function buildUserPermissionRows(
+  profile: unknown,
+  protectedUser: boolean,
+  explicit: StoredPermission[],
+  inherited: StoredPermission[]
+) {
+  return ACCESS_CATALOG.flatMap(resource => resource.actions.map(action => {
+    const matches = (row: StoredPermission) => row.resourceKey === resource.key && row.actionKey === action.key;
+    const custom = explicit.find(matches);
+    const profileEffect = inherited.find(matches)?.effect ?? legacyProfileEffect(profile, resource.key, action.key);
+    return {
+      resourceKey: resource.key, resourceLabel: resource.label,
+      actionKey: action.key, actionLabel: action.label, write: action.write,
+      effect: protectedUser ? "allow" as const : custom?.effect ?? profileEffect,
+      source: protectedUser ? "protected" as const : custom ? "custom" as const : "profile" as const,
+      profileEffect,
+    };
+  }));
+}

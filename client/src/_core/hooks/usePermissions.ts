@@ -8,7 +8,8 @@ export function usePermissions() {
   const map = new Map((query.data?.permissions || []).map((item) => [`${item.resourceKey}:${item.actionKey}`, item.effect]));
   const master = isMasterIdentity(user as any);
 
-  const effect = (resourceKey: string, actionKey: PermissionAction) => master ? "allow" as const : map.get(`${resourceKey}:${actionKey}`) || "deny";
+  const effect = (resourceKey: string, actionKey: PermissionAction) =>
+    master && query.data?.commercialHomologation !== true ? "allow" as const : map.get(`${resourceKey}:${actionKey}`) || "deny";
   const can = (resourceKey: string, actionKey: PermissionAction = "access") => effectAllows(effect(resourceKey, actionKey), actionKey);
   const readOnly = (resourceKey: string) => !can(resourceKey, "create") && !can(resourceKey, "update") && !can(resourceKey, "delete");
 

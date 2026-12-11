@@ -1,7 +1,7 @@
-import pg from "pg";
+import pg, { type PoolClient } from "pg";
 import { TRPCError } from "@trpc/server";
 import type { User } from "../drizzle/schema";
-import { normalizeIdentity, type PermissionEffect } from "../shared/access-control";
+import { ACCESS_CATALOG, buildUserPermissionRows, normalizeIdentity, type PermissionEffect } from "../shared/access-control";
 import { hashPassword } from "./password-security";
 
 export function isCommercialHomologation() {
@@ -153,6 +153,75 @@ export async function findHomologationPermission(user: User, resource: string, a
     [user.id, user.profile || "comercial", resource, action]
   );
   return row?.efeito;
+}
+
+type PermissionEntry = { resourceKey: string; actionKey: string; effect: PermissionEffect | null };
+type StoredPermission = { resourceKey: string; actionKey: string; effect: PermissionEffect };
+
+async function readAccountPermissions(db: Pick<PoolClient, "query">, user: User) {
+  const projection = 'recurso AS "resourceKey", acao AS "actionKey", efeito AS effect';
+  const { rows: explicit } = await db.query<StoredPermission>(
+    `SELECT ${projection} FROM crti_homologacao.comercial_permissoes_usuarios WHERE usuario_id=$1`,
+    [user.id]
+  );
+  const { rows: inherited } = await db.query<StoredPermission>(
+    `SELECT ${projection} FROM crti_homologacao.comercial_permissoes_perfis WHERE perfil=$1`,
+    [user.profile || "comercial"]
+  );
+  return buildUserPermissionRows(user.profile, user.isProtected || isHomologationAdmin(user), explicit, inherited);
+}
+
+export async function getHomologationAccountPermissions(id: number) {
+  const db = getPool();
+  const { rows: [account] } = await db.query<{ dados: User }>(
+    "SELECT dados FROM crti_homologacao.comercial_usuarios WHERE id=$1",
+    [id]
+  );
+  if (!account) throw new TRPCError({ code: "NOT_FOUND", message: "Usuário não encontrado." });
+  return readAccountPermissions(db, account.dados);
+}
+
+export async function setHomologationAccountPermissions(id: number, entries: PermissionEntry[], actor: User) {
+  const valid = new Set(ACCESS_CATALOG.flatMap(resource =>
+    resource.actions.map(action => `${resource.key}:${action.key}`)
+  ));
+  const keys = entries.map(entry => `${entry.resourceKey}:${entry.actionKey}`);
+  if (keys.some(key => !valid.has(key)) || new Set(keys).size !== keys.length) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: "A matriz contém uma permissão desconhecida ou duplicada." });
+  }
+  if (!isHomologationAdmin(actor) || id === actor.id) {
+    throw new TRPCError({ code: "FORBIDDEN", message: "Esta matriz não pode ser alterada." });
+  }
+  const client = await getPool().connect();
+  try {
+    await client.query("BEGIN");
+    const { rows: [account] } = await client.query<{ dados: User }>(
+      "SELECT dados FROM crti_homologacao.comercial_usuarios WHERE id=$1 FOR UPDATE",
+      [id]
+    );
+    if (!account) throw new TRPCError({ code: "NOT_FOUND", message: "Usuário não encontrado." });
+    if (account.dados.isProtected || isHomologationAdmin(account.dados)) {
+      throw new TRPCError({ code: "FORBIDDEN", message: "O administrador é protegido contra alterações." });
+    }
+    await client.query("DELETE FROM crti_homologacao.comercial_permissoes_usuarios WHERE usuario_id=$1", [id]);
+    const custom = entries.filter(entry => entry.effect !== null);
+    if (custom.length) {
+      await client.query(
+        `INSERT INTO crti_homologacao.comercial_permissoes_usuarios (usuario_id, recurso, acao, efeito)
+         SELECT $1, item->>'resourceKey', item->>'actionKey', item->>'effect'
+         FROM jsonb_array_elements($2::jsonb) AS item`,
+        [id, JSON.stringify(custom)]
+      );
+    }
+    const matrix = await readAccountPermissions(client, account.dados);
+    await client.query("COMMIT");
+    return matrix;
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw error;
+  } finally {
+    client.release();
+  }
 }
 
 type CommercialFilter = { status?: string; cliente?: string; pedido?: string; search?: string };

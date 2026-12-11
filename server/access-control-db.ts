@@ -2,7 +2,7 @@ import { and, asc, eq, or } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { permissionAuditLog, profilePermissions, userPermissions, users, type User } from "../drizzle/schema";
 import { getDb } from "./db";
-import { ACCESS_CATALOG, effectAllows, isMasterIdentity, legacyProfileEffect, resolvePermissionEffect, type PermissionEffect, type PermissionAction } from "../shared/access-control";
+import { ACCESS_CATALOG, buildUserPermissionRows, effectAllows, isMasterIdentity, legacyProfileEffect, resolvePermissionEffect, type PermissionEffect, type PermissionAction } from "../shared/access-control";
 import { hashPassword, verifyPassword } from "./password-security";
 import { ENV } from "./_core/env";
 import { isLegacyEnvironmentUser } from "./local-login-users";
@@ -210,18 +210,7 @@ export async function getUserPermissionRows(userId: number) {
   const user = await getManagedUser(userId);
   const explicit = await db.select().from(userPermissions).where(eq(userPermissions.userId, userId));
   const profile = await db.select().from(profilePermissions).where(eq(profilePermissions.profileKey, user.profile || "comercial"));
-  return ACCESS_CATALOG.flatMap((resource) => resource.actions.map((action) => {
-    const custom = explicit.find((row: any) => row.resourceKey === resource.key && row.actionKey === action.key);
-    const inherited = profile.find((row: any) => row.resourceKey === resource.key && row.actionKey === action.key);
-    const profileEffect = (inherited?.effect || legacyProfileEffect(user.profile, resource.key, action.key)) as PermissionEffect;
-    return {
-      resourceKey: resource.key, resourceLabel: resource.label,
-      actionKey: action.key, actionLabel: action.label, write: action.write,
-      effect: (user.protected ? "allow" : custom?.effect || profileEffect) as PermissionEffect,
-      source: user.protected ? "protected" : custom ? "custom" : "profile",
-      profileEffect,
-    };
-  }));
+  return buildUserPermissionRows(user.profile, user.protected, explicit, profile);
 }
 
 export async function replaceUserPermissionRows(userId: number, entries: Array<{ resourceKey: string; actionKey: string; effect: PermissionEffect | null }>, actorUserId: number) {
@@ -248,7 +237,7 @@ export async function getEffectivePermission(user: User, resourceKey: string, ac
   if (isCommercialHomologation()) {
     if (user.status !== "active") return "deny";
     if (resourceKey === "usuarios") {
-      return isHomologationAdmin(user) && ["access", "read", "create", "update"].includes(actionKey)
+      return isHomologationAdmin(user) && ["access", "read", "create", "update", "manage"].includes(actionKey)
         ? "allow" : "deny";
     }
     const allowed = (resourceKey === "inicio" && ["access", "read"].includes(actionKey)) ||

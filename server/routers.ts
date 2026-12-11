@@ -15,6 +15,7 @@ import { getCommercialHopStatus, requestCommercialHopUpdate } from "./commercial
 import {
   findHomologationUser, getHomologationLastUpdate, getHomologationStatuses,
   isCommercialHomologation, listHomologationOrders, listHomologationAccounts, saveHomologationAccount,
+  getHomologationAccountPermissions, setHomologationAccountPermissions,
 } from "./commercial-homologation";
 import * as csvImport from "./csv-import";
 import * as alimentacao from "./alimentacao";
@@ -650,7 +651,7 @@ export const appRouter = router({
           }))
         )
       );
-      return { catalog: ACCESS_CATALOG, permissions: rows };
+      return { catalog: ACCESS_CATALOG, permissions: rows, commercialHomologation: isCommercialHomologation() };
     }),
   }),
 
@@ -710,7 +711,8 @@ export const appRouter = router({
     getPermissionCatalog: protectedProcedure.query(() => ACCESS_CATALOG),
     getUserPermissions: protectedProcedure
       .input(z.number().int().positive())
-      .query(({ input }) => accessDb.getUserPermissionRows(input)),
+      .query(({ input }) => isCommercialHomologation()
+        ? getHomologationAccountPermissions(input) : accessDb.getUserPermissionRows(input)),
     replaceUserPermissions: protectedProcedure
       .input(
         z.object({
@@ -719,7 +721,9 @@ export const appRouter = router({
         })
       )
       .mutation(({ input, ctx }) =>
-        accessDb.replaceUserPermissionRows(
+        isCommercialHomologation()
+          ? setHomologationAccountPermissions(input.userId, input.permissions, ctx.user)
+          : accessDb.replaceUserPermissionRows(
           input.userId,
           input.permissions,
           ctx.user!.id
