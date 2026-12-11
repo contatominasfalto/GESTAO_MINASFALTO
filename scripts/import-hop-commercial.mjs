@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
 import pg from "pg";
 import { readExport } from "./audit-hop-exports.mjs";
@@ -40,6 +41,8 @@ async function main() {
     file: { type: "string" },
     "expected-count": { type: "string" },
     "collected-at": { type: "string" },
+    "saidas-file": { type: "string" },
+    "expected-saidas": { type: "string" },
     apply: { type: "boolean" },
   } });
   const expected = Number(values["expected-count"]);
@@ -47,7 +50,28 @@ async function main() {
     throw new Error("Informe --file e --expected-count com o total de itens da coleta.");
   }
   const { rows, content } = await readExport(values.file);
-  console.log(JSON.stringify(validate(rows, expected)));
+  const totals = validate(rows, expected);
+  let saidas;
+  let saidasContent;
+  if (values["saidas-file"] || values["expected-saidas"] !== undefined) {
+    const count = Number(values["expected-saidas"]);
+    if (!values["saidas-file"] || !/^\d+$/.test(values["expected-saidas"] ?? "") || !Number.isSafeInteger(count)) {
+      throw new Error("Informe o arquivo de saídas e sua contagem conferida.");
+    }
+    saidasContent = await readFile(values["saidas-file"], "utf8");
+    saidas = JSON.parse(saidasContent.replace(/^\uFEFF/, ""));
+    const ids = new Set();
+    if (!Array.isArray(saidas) || saidas.length !== count || saidas.some(row => {
+      if (!row || typeof row.id_saida !== "string" || !row.id_saida.trim() || ids.has(row.id_saida) ||
+          !isId(row.id_ped) || !isId(row.id_material) || !["SC", "TN"].includes(row.unidade) ||
+          !Number.isFinite(row.quantidade) || row.quantidade < 0 ||
+          (row.unidade === "SC" && !Number.isSafeInteger(row.quantidade)) ||
+          !Number.isFinite(row.valor_liquido) || row.valor_liquido < 0) return true;
+      ids.add(row.id_saida);
+      return false;
+    })) throw new Error("Arquivo de saídas incompleto ou com chave, quantidade ou valor inválido.");
+  }
+  console.log(JSON.stringify({ ...totals, ...(saidas && { saidas: saidas.length }) }));
   if (!values.apply) return;
 
   const timestamp = values["collected-at"] || "";
@@ -60,7 +84,9 @@ async function main() {
   }
   const connectionString = process.env.HOP_HOMOLOG_POSTGRES_URL;
   if (!connectionString) throw new Error("Configure HOP_HOMOLOG_POSTGRES_URL.");
-  const checksum = createHash("sha256").update(content).digest("hex");
+  const digest = createHash("sha256").update(content);
+  if (saidasContent !== undefined) digest.update("\0").update(saidasContent);
+  const checksum = digest.digest("hex");
   const client = new pg.Client({ connectionString, connectionTimeoutMillis: 10000 });
   await client.connect();
   try {
@@ -93,10 +119,39 @@ async function main() {
       );
       changed += rowCount;
     }
-    await client.query(
-      "INSERT INTO crti_homologacao.comercial_cargas (coletado_em, sha256, itens, itens_alterados) VALUES ($1, $2, $3, $4)",
-      [collectedAt, checksum, expected, changed]
-    );
+    if (saidas) {
+      await client.query(`CREATE TEMP TABLE novas_saidas
+        (LIKE crti_homologacao.comercial_saidas INCLUDING CONSTRAINTS) ON COMMIT DROP`);
+      for (let offset = 0; offset < saidas.length; offset += 1000) {
+        await client.query(`INSERT INTO novas_saidas
+          SELECT s.id_saida, s.id_ped, s.id_material, s.unidade, s.quantidade, s.valor_liquido
+          FROM jsonb_to_recordset($1::jsonb) AS s(id_saida text, id_ped text, id_material text,
+            unidade text, quantidade numeric, valor_liquido numeric)`, [JSON.stringify(saidas.slice(offset, offset + 1000))]);
+      }
+      await client.query(`CREATE UNIQUE INDEX ON novas_saidas (id_saida)`);
+      await client.query(`INSERT INTO crti_homologacao.comercial_saidas AS atual
+        SELECT * FROM novas_saidas
+        ON CONFLICT (id_saida) DO UPDATE SET
+          id_pedido = excluded.id_pedido, id_material = excluded.id_material, unidade = excluded.unidade,
+          quantidade = excluded.quantidade, valor_liquido = excluded.valor_liquido
+        WHERE atual IS DISTINCT FROM excluded`);
+      await client.query(`DELETE FROM crti_homologacao.comercial_saidas s
+        WHERE NOT EXISTS (SELECT 1 FROM novas_saidas n WHERE n.id_saida = s.id_saida)`);
+      await client.query(`DELETE FROM crti_homologacao.comercial_itens
+        WHERE NOT EXISTS (
+          SELECT 1 FROM unnest($1::text[], $2::text[]) AS n(id_pedido,id_item)
+          WHERE n.id_pedido = comercial_itens.id_pedido AND n.id_item = comercial_itens.id_item
+        )`, [rows.map(row => String(row.id_ped)), rows.map(row => String(row.id_item_pedido))]);
+      await client.query(
+        "INSERT INTO crti_homologacao.comercial_cargas (coletado_em, sha256, itens, itens_alterados, saidas_validadas) VALUES ($1, $2, $3, $4, true)",
+        [collectedAt, checksum, expected, changed]
+      );
+    } else {
+      await client.query(
+        "INSERT INTO crti_homologacao.comercial_cargas (coletado_em, sha256, itens, itens_alterados) VALUES ($1, $2, $3, $4)",
+        [collectedAt, checksum, expected, changed]
+      );
+    }
     await client.query("COMMIT");
     console.log(JSON.stringify({ itensInseridosOuAlterados: changed }));
   } catch (error) {

@@ -27,6 +27,8 @@ type SortColumn =
   | "qtdeTapFacil"
   | "qtdeGranel"
   | "totalPedido"
+  | "saldoTapFacil"
+  | "saldoGranel"
   | "saldo"
   | "dataEntrega";
 
@@ -95,7 +97,7 @@ const sortValue = (pedido: any, column: SortColumn) => {
   if (column === "status") return formatStatus(pedido.status);
   if (column === "prioridade") return formatPrioridade(pedido.prioridade);
   if (column === "dataPedido" || column === "dataEntrega") return parseDateValue(pedido[column]);
-  if (["qtde", "qtdeTapFacil", "qtdeGranel", "totalPedido", "saldo"].includes(column)) {
+  if (["qtde", "qtdeTapFacil", "qtdeGranel", "totalPedido", "saldoTapFacil", "saldoGranel", "saldo"].includes(column)) {
     return numberValue(pedido[column]);
   }
   return pedido[column];
@@ -138,6 +140,12 @@ export default function Dashboard() {
   const pedidosTableRef = useRef<HTMLDivElement | null>(null);
   const { data: authConfig } = trpc.auth.config.useQuery();
   const homologation = authConfig?.commercialHomologation === true;
+  const columns = homologation ? [
+    ...tableColumns.slice(0, 8),
+    { key: "saldoTapFacil" as const, label: "Saldo Tap F?cil (sacos)" },
+    { key: "saldoGranel" as const, label: "Saldo a granel (t)" },
+    ...tableColumns.slice(8),
+  ] : tableColumns;
   const { data: sourceStatuses = [] } = trpc.pedidos.statusHomologacao.useQuery(undefined, {
     enabled: homologation,
   });
@@ -240,9 +248,16 @@ export default function Dashboard() {
     if (!header?.parentElement) return;
 
     const index = Array.from(header.parentElement.children).indexOf(header);
-    const column = tableColumns[index]?.key;
+    const column = columns[index]?.key;
     if (column) toggleSort(column);
   };
+
+  const pendentes = visiblePedidos.filter(pedido => "pendente" in pedido && pedido.pendente);
+  const hasPendingTotals = pendentes.every(pedido => "saldoTapFacil" in pedido && pedido.saldoTapFacil != null && pedido.saldoGranel != null);
+  const pendingTotals = pendentes.reduce((total, pedido) => ({
+    sacos: total.sacos + ("saldoTapFacil" in pedido ? numberValue(pedido.saldoTapFacil) : 0),
+    toneladas: total.toneladas + ("saldoGranel" in pedido ? numberValue(pedido.saldoGranel) : 0),
+  }), { sacos: 0, toneladas: 0 });
 
   const totals = useMemo(() => {
     const subtotal = visiblePedidos.reduce(
@@ -424,33 +439,23 @@ export default function Dashboard() {
           <table className="desktop-table">
             <thead onClick={handleHeaderSort}>
               <tr>
-                <th>Pedido</th>
-                <th>Data Ped.</th>
-                <th>Cliente</th>
-                <th>Status</th>
-                <th>Prioridade</th>
-                <th>Qtde</th>
-                <th>Tap Fácil</th>
-                <th>A Granel</th>
-                <th>Total (R$)</th>
-                <th>Saldo (R$)</th>
-                <th>Data Entrega</th>
+                {columns.map(column => <th key={column.key}>{column.label}</th>)}
               </tr>
             </thead>
             <tbody>
               {isLoading ? (
                 <tr>
-                  <td colSpan={11} className="desktop-empty">Carregando pedidos...</td>
+                  <td colSpan={columns.length} className="desktop-empty">Carregando pedidos...</td>
                 </tr>
               ) : pedidosError ? (
                 <tr>
-                  <td colSpan={11} className="desktop-empty">
+                  <td colSpan={columns.length} className="desktop-empty">
                     Erro ao carregar pedidos: {pedidosError.message}
                   </td>
                 </tr>
               ) : visiblePedidos.length === 0 ? (
                 <tr>
-                  <td colSpan={11} className="desktop-empty">Nenhum pedido encontrado</td>
+                  <td colSpan={columns.length} className="desktop-empty">Nenhum pedido encontrado</td>
                 </tr>
               ) : (
                 visiblePedidos.map((pedido) => {
@@ -477,6 +482,10 @@ export default function Dashboard() {
                       <td className="num">{homologation ? "—" : formatDecimal(pedido.qtde)}</td>
                       <td className="num">{formatDecimal(pedido.qtdeTapFacil)}</td>
                       <td className="num">{formatDecimal(pedido.qtdeGranel, 3)}</td>
+                      {homologation && <>
+                        <td className="num">{"saldoTapFacil" in pedido && pedido.saldoTapFacil != null ? formatDecimal(pedido.saldoTapFacil) : "?"}</td>
+                        <td className="num">{"saldoGranel" in pedido && pedido.saldoGranel != null ? formatDecimal(pedido.saldoGranel, 3) : "?"}</td>
+                      </>}
                       <td className="num">{homologation && pedido.totalPedido == null ? "—" : formatCurrency(pedido.totalPedido)}</td>
                       <td className="num">{homologation && pedido.saldo == null ? "—" : formatCurrency(pedido.saldo)}</td>
                       <td>{pedido.dataEntrega}</td>
@@ -490,7 +499,11 @@ export default function Dashboard() {
       </main>
 
       <footer className="desktop-footer">
-        {homologation ? <div className="desktop-subtotals">Saldos pendentes disponíveis após a conferência das saídas do CRTI.</div> : <div className="desktop-subtotals">
+        {homologation ? <div className="desktop-subtotals">
+          <strong>SUBTOTAL PENDENTE DOS PEDIDOS EXIBIDOS:</strong>
+          <span>Tap F?cil (sacos): <b>{hasPendingTotals ? formatDecimal(pendingTotals.sacos) : "?"}</b></span>
+          <span>A Granel (t): <b>{hasPendingTotals ? formatDecimal(pendingTotals.toneladas, 3) : "?"}</b></span>
+        </div> : <div className="desktop-subtotals">
           <strong>SUBTOTAL DOS PEDIDOS EXIBIDOS:</strong>
           <span>Tap Fácil (sacos): <b>{formatDecimal(totals.tapFacil)}</b></span>
           <span>A Granel Total (ton): <b>{formatDecimal(totals.granel, 3)}</b></span>

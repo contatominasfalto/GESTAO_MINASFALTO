@@ -12,23 +12,81 @@ if (base.protocol !== "https:" && !(base.protocol === "http:" && base.hostname =
 }
 if (!env.CRTI_API_KEY) throw new Error("Configure CRTI_API_KEY.");
 const { CRTI_API_KEY: key, ...hopEnv } = env;
+const apply = process.argv.includes("--apply");
+const saidasInicio = env.CRTI_SAIDAS_DATA_INICIO;
+const quantityField = env.CRTI_SAIDA_SC_QUANTIDADE_CAMPO;
+const valueField = env.CRTI_SAIDA_VALOR_LIQUIDO_CAMPO;
+const includeSaidas = Boolean(saidasInicio || quantityField || valueField || apply);
+const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Sao_Paulo" }).format(new Date());
+if (includeSaidas && (!/^\d{4}-\d{2}-\d{2}$/.test(saidasInicio ?? "") ||
+    !Number.isFinite(Date.parse(saidasInicio)) || new Date(saidasInicio).toISOString().slice(0, 10) !== saidasInicio ||
+    saidasInicio > today || ![quantityField, valueField].every(field => /^[A-Za-z][A-Za-z0-9_]*$/.test(field ?? "")))) {
+  throw new Error("Configure a data inicial e os campos CRTI validados de sacos e valor líquido.");
+}
+if (apply && !env.HOP_HOMOLOG_POSTGRES_URL) throw new Error("Configure HOP_HOMOLOG_POSTGRES_URL.");
 
 const workdir = await mkdtemp(join(tmpdir(), "minasfalto-hop-"));
 const project = join(workdir, "comercial");
 const output = join(workdir, "export");
-function run(status) {
+function execute(command, args) {
   return new Promise((resolveRun, reject) => {
-    const child = spawn(env.HOP_RUN ?? "/opt/hop/hop-run.sh", [
-      "-pl", `comercial=${project}`, "-j", "comercial", "-r", "local",
-      "-f", join(project, "ColetarPedidos.hwf"), "-p", `STATUS_PEDIDO=${status}`,
-      "-s", `JSON_EXPORT_DIR=${output}`, "-l", "Minimal",
-    ], { env: { ...hopEnv, HOP_CONFIG_FOLDER: join(workdir, "config") }, stdio: "inherit" });
+    const child = spawn(command, args, { env: { ...hopEnv, HOP_CONFIG_FOLDER: join(workdir, "config") }, stdio: "inherit" });
     child.once("error", reject);
-    child.once("close", code => code === 0 ? resolveRun() : reject(new Error(`Coleta ${status} falhou.`)));
+    child.once("close", code => code === 0 ? resolveRun() : reject(new Error("A execução comercial falhou.")));
   });
 }
 
+function run(file, params, variables = []) {
+  return execute(env.HOP_RUN ?? "/opt/hop/hop-run.sh", [
+    "-pl", `comercial=${project}`, "-j", "comercial", "-r", "local",
+    "-f", join(project, file), "-p", params.join(","),
+    "-s", [`JSON_EXPORT_DIR=${output}`, ...variables].join(","), "-l", "Minimal",
+  ]);
+}
+
+async function collectSaidas() {
+  const saidas = new Map();
+  const pageFile = join(output, "saidas-pagina.json");
+  const limit = 500;
+  let total;
+  for (let page = 0; total === undefined || page * limit < total; page++) {
+    await rm(pageFile, { force: true });
+    await run("ConsultarPaginaSaidas.hpl", [
+      `PAGINA=${page}`, `TAMANHO_PAGINA=${limit}`, `DATA_INICIO=${saidasInicio}`, `DATA_FIM=${today}`,
+    ], [`CRTI_SAIDA_SC_QUANTIDADE_CAMPO=${quantityField}`, `CRTI_SAIDA_VALOR_LIQUIDO_CAMPO=${valueField}`]);
+    const data = JSON.parse(await readFile(pageFile, "utf8"));
+    total ??= data.total;
+    if (data.page !== page || data.total !== total ||
+        data.rows.length !== Math.min(limit, Math.max(total - page * limit, 0))) {
+      throw new Error("Paginação das saídas mudou durante a coleta.");
+    }
+    for (const row of data.rows) {
+      const unidade = row.material?.abrevUnidadeMedida;
+      if (![1, 2].includes(Number(row.tipoPedidoVenda?.id)) || !["SC", "TN"].includes(unidade)) continue;
+      const id_ped = String(row.pedido);
+      const id_material = String(row.material?.id);
+      const ticket = String(row.numeroTicket ?? "").trim();
+      const filial = String(row.filialMovimento?.id ?? "").trim();
+      const date = String(row.data ?? "").slice(0, 10);
+      const id_saida = JSON.stringify([filial, date, ticket, id_ped, id_material, unidade]);
+      const quantity = unidade === "SC" ? row.sacos : row.pesoLiquido;
+      const value = row.valorLiquido;
+      const decimal = v => (typeof v === "number" || (typeof v === "string" && /^\d+(\.\d+)?$/.test(v))) &&
+        Number.isFinite(Number(v)) && Number(v) >= 0;
+      if (!ticket || !filial || !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
+          ![id_ped, id_material].every(id => /^[1-9]\d*$/.test(id)) ||
+          !decimal(quantity) || !decimal(value) || (unidade === "SC" && !Number.isSafeInteger(Number(quantity))) ||
+          saidas.has(id_saida)) {
+        throw new Error("A saída tem campo obrigatório ausente, inválido ou chave repetida.");
+      }
+      saidas.set(id_saida, { id_saida, id_ped, id_material, unidade, quantidade: Number(quantity), valor_liquido: Number(value) });
+    }
+  }
+  return [...saidas.values()];
+}
+
 try {
+  const collectedAt = new Date().toISOString();
   await cp(source, project, { recursive: true });
   await mkdir(output);
   const connectionFile = join(project, "metadata/rest-connection/CRTI.json");
@@ -36,7 +94,7 @@ try {
   connection.base_url = base.href.replace(/\/$/, "");
   connection.auth_header_value = key;
   await writeFile(connectionFile, JSON.stringify(connection), { mode: 0o600 });
-  for (const status of statuses) await run(status);
+  for (const status of statuses) await run("ColetarPedidos.hwf", [`STATUS_PEDIDO=${status}`]);
 
   const text = await readFile(join(output, "pedidos-esperados.ndjson"), "utf8");
   const expected = new Map();
@@ -77,6 +135,21 @@ try {
     if ((groups.get(key)?.size ?? 0) !== total) throw new Error(`Total de pedidos divergente para ${key}.`);
   }
   console.log(JSON.stringify({ pedidos: orderGroups.size, itens: items.size, grupos: expected.size }));
+  if (includeSaidas) {
+    const saidas = await collectSaidas();
+    console.log(JSON.stringify({ saidas: saidas.length }));
+    if (apply) {
+      const ordersPath = join(output, "pedidos.json");
+      const saidasPath = join(output, "saidas.json");
+      await writeFile(ordersPath, JSON.stringify(rows));
+      await writeFile(saidasPath, JSON.stringify(saidas));
+      await execute(process.execPath, [
+        "scripts/import-hop-commercial.mjs", "--file", ordersPath, "--expected-count", String(rows.length),
+        "--saidas-file", saidasPath, "--expected-saidas", String(saidas.length),
+        "--collected-at", collectedAt, "--apply",
+      ]);
+    }
+  }
 } finally {
   await rm(workdir, { recursive: true, force: true });
 }

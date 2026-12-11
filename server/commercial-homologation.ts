@@ -236,24 +236,21 @@ export async function listHomologationOrders(filters?: CommercialFilter) {
     sacos: string;
     toneladas: string;
     totalPedido: string | null;
+    saldoTapFacil: string | null;
+    saldoGranel: string | null;
+    saldo: string | null;
+    pendente: boolean;
   }>(
-    `SELECT id_pedido AS pedido, max(dados ->> 'data_ped') AS "dataPedido",
-       max(dados ->> 'cliente_ped') AS cliente, max(situacao) AS status,
-       COALESCE(sum((dados ->> 'qtde_ped')::numeric) FILTER (
-         WHERE dados ->> 'unidade' = 'SC'
-           AND replace(upper(dados ->> 'material'), 'Á', 'A') LIKE '%TAPFACIL%'
-       ), 0) AS sacos,
-       COALESCE(sum((dados ->> 'qtde_ped')::numeric) FILTER (
-         WHERE dados ->> 'unidade' = 'TN' AND dados ->> 'material' ILIKE '%GRANEL%'
-       ), 0) AS toneladas,
-       max((dados ->> 'valor_total_pedido')::numeric) AS "totalPedido"
-     FROM crti_homologacao.comercial_itens
+    `SELECT id_pedido AS pedido, data_pedido AS "dataPedido", cliente, situacao AS status,
+       sacos, toneladas, valor_pedido AS "totalPedido", saldo_sacos AS "saldoTapFacil",
+       saldo_toneladas AS "saldoGranel", saldo_valor AS saldo, pendente
+     FROM crti_homologacao.comercial_saldos
      WHERE ($1::text IS NULL OR situacao = $1)
        AND ($2::text IS NULL OR strpos(lower(id_pedido), lower($2)) > 0
          OR strpos(lower(coalesce(dados ->> 'cliente_ped', '')), lower($2)) > 0)
        AND ($3::text IS NULL OR strpos(lower(coalesce(dados ->> 'cliente_ped', '')), lower($3)) > 0)
        AND ($4::text IS NULL OR strpos(lower(id_pedido), lower($4)) > 0)
-     GROUP BY id_pedido`,
+     ORDER BY data_pedido DESC NULLS LAST, id_pedido`,
     [filters?.status && filters.status !== "TODOS" ? filters.status : null,
       filters?.search || null, filters?.cliente || null, filters?.pedido || null]
   );
@@ -269,8 +266,10 @@ export async function listHomologationOrders(filters?: CommercialFilter) {
     qtdeTapFacil: row.sacos,
     qtdeGranel: row.toneladas,
     totalPedido: row.totalPedido,
-    saldo: ["CONCLUIDO", "CANCELADO"].includes(row.status.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase())
-      ? "0" : null,
+    saldo: row.saldo,
+    saldoTapFacil: row.saldoTapFacil,
+    saldoGranel: row.saldoGranel,
+    pendente: row.pendente,
     dataEntrega: null,
   }));
 }

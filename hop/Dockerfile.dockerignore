@@ -3,5 +3,10 @@
 !hop/Dockerfile
 !hop/comercial/
 !hop/comercial/**
+!package.json
+!package-lock.json
 !scripts/
 !scripts/validate-commercial-hop-run.mjs
+!scripts/import-hop-commercial.mjs
+!scripts/audit-hop-exports.mjs
+!scripts/run-commercial-hop-worker.mjs

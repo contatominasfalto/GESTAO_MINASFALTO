@@ -1,10 +1,17 @@
 FROM node:22-bookworm-slim AS node
+WORKDIR /deps
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev --ignore-scripts
+
 FROM apache/hop:2.20.0
 
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
 WORKDIR /app
+COPY --from=node /deps/node_modules ./node_modules
 COPY hop/comercial ./hop/comercial
-COPY scripts/validate-commercial-hop-run.mjs ./scripts/
+COPY scripts/validate-commercial-hop-run.mjs scripts/import-hop-commercial.mjs scripts/audit-hop-exports.mjs scripts/run-commercial-hop-worker.mjs ./scripts/
 ENV HOP_OPTIONS="-Xms128m -Xmx1024m"
+ENV COMMERCIAL_HOP_EXECUTABLE="/usr/local/bin/node"
+ENV COMMERCIAL_HOP_ARGS='["scripts/validate-commercial-hop-run.mjs","--apply"]'
 ENTRYPOINT ["/usr/local/bin/node"]
 CMD ["scripts/validate-commercial-hop-run.mjs"]
