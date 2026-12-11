@@ -247,8 +247,8 @@ export async function listHomologationOrders(filters?: CommercialFilter) {
      FROM crti_homologacao.comercial_saldos
      WHERE ($1::text IS NULL OR situacao = $1)
        AND ($2::text IS NULL OR strpos(lower(id_pedido), lower($2)) > 0
-         OR strpos(lower(coalesce(dados ->> 'cliente_ped', '')), lower($2)) > 0)
-       AND ($3::text IS NULL OR strpos(lower(coalesce(dados ->> 'cliente_ped', '')), lower($3)) > 0)
+         OR strpos(lower(coalesce(cliente, '')), lower($2)) > 0)
+       AND ($3::text IS NULL OR strpos(lower(coalesce(cliente, '')), lower($3)) > 0)
        AND ($4::text IS NULL OR strpos(lower(id_pedido), lower($4)) > 0)
      ORDER BY data_pedido DESC NULLS LAST, id_pedido`,
     [filters?.status && filters.status !== "TODOS" ? filters.status : null,
