@@ -169,7 +169,7 @@ async function readAccountPermissions(db: Pick<PoolClient, "query">, user: User)
     `SELECT ${projection} FROM crti_homologacao.comercial_permissoes_perfis WHERE perfil=$1`,
     [user.profile || "comercial"]
   );
-  return buildUserPermissionRows(user.profile, user.isProtected || isHomologationAdmin(user), explicit, inherited);
+  return buildUserPermissionRows(user.profile, isHomologationAdmin(user), explicit, inherited);
 }
 
 export async function getHomologationAccountPermissions(id: number) {

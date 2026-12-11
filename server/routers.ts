@@ -639,26 +639,21 @@ export const appRouter = router({
       } as const;
     }),
     permissions: protectedProcedure.query(async ({ ctx }) => {
-      const rows = await Promise.all(
-        ACCESS_CATALOG.flatMap(resource =>
-          resource.actions.map(async action => ({
-            resourceKey: resource.key,
-            actionKey: action.key,
-            effect: await accessDb.getEffectivePermission(
-              ctx.user,
-              resource.key,
-              action.key
-            ),
-          }))
-        )
-      );
       const commercialHomologation = isCommercialHomologation();
-      const menuPermissions = commercialHomologation
-        ? (await getHomologationAccountPermissions(ctx.user.id))
-          .filter(row => row.actionKey === "access")
-          .map(row => ({ resourceKey: row.resourceKey, effect: row.effect }))
-        : undefined;
-      return { catalog: ACCESS_CATALOG, permissions: rows, commercialHomologation, menuPermissions };
+      const rows = commercialHomologation
+        ? (await getHomologationAccountPermissions(ctx.user.id)).map(row => ({
+            resourceKey: row.resourceKey,
+            actionKey: row.actionKey,
+            effect: ctx.user.status === "active" ? row.effect : "deny" as const,
+          }))
+        : await Promise.all(ACCESS_CATALOG.flatMap(resource =>
+            resource.actions.map(async action => ({
+              resourceKey: resource.key,
+              actionKey: action.key,
+              effect: await accessDb.getEffectivePermission(ctx.user, resource.key, action.key),
+            }))
+          ));
+      return { catalog: ACCESS_CATALOG, permissions: rows, commercialHomologation };
     }),
   }),
 

@@ -11,7 +11,7 @@ import Alimentacao from "@/pages/Alimentacao";
 import ControleUsuarios from "@/pages/ControleUsuarios";
 import Rastreabilidade from "@/pages/Rastreabilidade";
 import Compras from "@/pages/Compras";
-import { Route, Router as WouterRouter, Switch, useLocation } from "wouter";
+import { Route, Router as WouterRouter, Switch } from "wouter";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { ThemeProvider } from "./contexts/ThemeContext";
 import { useAuth } from "@/_core/hooks/useAuth";
@@ -72,7 +72,6 @@ function useSessionLifecycle(isAuthenticated: boolean, loading: boolean, logout:
 function Router() {
   const { user, isAuthenticated, loading, logout } = useAuth();
   const permissions = usePermissions();
-  const [, navigate] = useLocation();
 
   useSessionLifecycle(isAuthenticated, loading, logout);
 
@@ -96,39 +95,40 @@ function Router() {
   const isAdmfull = [user?.username, user?.profile, user?.name].some((value) => normalizeUserKey(value) === "admfull");
   const denied = <main className="users-denied"><h1>Acesso negado</h1><p>Você não possui permissão para acessar este módulo.</p></main>;
   const homologation = permissions.data?.commercialHomologation === true;
-  const pending = (moduleName: string) => (
-    <main className="users-denied">
-      <h1>{moduleName}</h1>
-      <p>O módulo está disponível no sistema local. Sua integração com o PostgreSQL da nuvem está pendente.</p>
-      <button onClick={() => navigate("/")}>Voltar ao início</button>
-    </main>
-  );
-  const modulePage = (key: string, title: string, page: React.ReactNode) => {
-    if (permissions.can(key, "access")) return page;
-    return homologation && permissions.canSee(key) ? pending(title) : denied;
+  const modulePage = (key: string, page: React.ReactNode) => {
+    if (!permissions.can(key, "access")) return denied;
+    if (!homologation || !["custo_obras", "licitacoes", "compras"].includes(key)) return page;
+    return (
+      <>
+        <div role="status" className="border-b border-amber-300 bg-amber-50 px-4 py-2 text-sm text-amber-900">
+          A fonte de dados deste m?dulo ainda n?o est? configurada na homologa??o.
+        </div>
+        {page}
+      </>
+    );
   };
 
   return (
     <>
-      {permissions.can("licitacoes", "access") && permissions.can("licitacoes", "alerts") && <LicitacaoPregaoAlert />}
+      {!homologation && permissions.can("licitacoes", "access") && permissions.can("licitacoes", "alerts") && <LicitacaoPregaoAlert />}
       <Switch>
       <Route path={"/"}>
         {permissions.can("inicio", "access") ? <Home /> : denied}
       </Route>
-      <Route path={"/comercial"}>{modulePage("comercial", "Comercial", <Dashboard />)}</Route>
-      <Route path={"/custo-obras"}>{modulePage("custo_obras", "Custo Obras", <CustoObras />)}</Route>
+      <Route path={"/comercial"}>{modulePage("comercial", <Dashboard />)}</Route>
+      <Route path={"/custo-obras"}>{modulePage("custo_obras", <CustoObras />)}</Route>
       <Route path={"/licitacoes"}>
-        {modulePage("licitacoes", "Licitações", <Licitacoes />)}
+        {modulePage("licitacoes", <Licitacoes />)}
       </Route>
       <Route path={"/alimentacao"}>
-        {modulePage("alimentacao", "Alimentação", <Alimentacao />)}
+        {modulePage("alimentacao", <Alimentacao />)}
       </Route>
       <Route path={"/estoque"}>
         {permissions.can("estoque", "access") && permissions.can("estoque", "read") ? <StockProvider>
           <StockPage />
         </StockProvider> : denied}
       </Route>
-      <Route path={"/compras"}>{modulePage("compras", "Controle de Cotação", <Compras />)}</Route>
+      <Route path={"/compras"}>{modulePage("compras", <Compras />)}</Route>
       <Route path={"/controle-usuarios"}>{permissions.can("usuarios", "access") ? <ControleUsuarios /> : denied}</Route>
       <Route path={"/rastreabilidade"}>{isAdmfull ? <Rastreabilidade /> : denied}</Route>
       <Route path={"/login"}>

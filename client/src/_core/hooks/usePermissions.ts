@@ -11,12 +11,7 @@ export function usePermissions() {
   const effect = (resourceKey: string, actionKey: PermissionAction) =>
     master && query.data?.commercialHomologation !== true ? "allow" as const : map.get(`${resourceKey}:${actionKey}`) || "deny";
   const can = (resourceKey: string, actionKey: PermissionAction = "access") => effectAllows(effect(resourceKey, actionKey), actionKey);
-  const canSee = (resourceKey: string) => {
-    if (query.data?.commercialHomologation !== true) return can(resourceKey, "access");
-    const visibility = query.data.menuPermissions?.find(item => item.resourceKey === resourceKey);
-    return Boolean(visibility && effectAllows(visibility.effect, "access"));
-  };
   const readOnly = (resourceKey: string) => !can(resourceKey, "create") && !can(resourceKey, "update") && !can(resourceKey, "delete");
 
-  return { ...query, master, can, canSee, effect, readOnly };
+  return { ...query, master, can, effect, readOnly };
 }
