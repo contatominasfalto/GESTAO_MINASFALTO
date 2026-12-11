@@ -95,18 +95,8 @@ function Router() {
   const isAdmfull = [user?.username, user?.profile, user?.name].some((value) => normalizeUserKey(value) === "admfull");
   const denied = <main className="users-denied"><h1>Acesso negado</h1><p>Você não possui permissão para acessar este módulo.</p></main>;
   const homologation = permissions.data?.commercialHomologation === true;
-  const modulePage = (key: string, page: React.ReactNode) => {
-    if (!permissions.can(key, "access")) return denied;
-    if (!homologation || !["custo_obras", "licitacoes", "compras"].includes(key)) return page;
-    return (
-      <>
-        <div role="status" className="border-b border-amber-300 bg-amber-50 px-4 py-2 text-sm text-amber-900">
-          A fonte de dados deste m?dulo ainda n?o est? configurada na homologa??o.
-        </div>
-        {page}
-      </>
-    );
-  };
+  const modulePage = (key: string, page: React.ReactNode) =>
+    permissions.can(key, "access") ? page : denied;
 
   return (
     <>
