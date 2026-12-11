@@ -10,11 +10,12 @@ export function isCommercialHomologation() {
 
 let pool: pg.Pool | undefined;
 const adminUsername = "admfull";
-function getPool() {
+export function getHomologationPool() {
   const connectionString = process.env.COMMERCIAL_HOMOLOGATION_DATABASE_URL;
   if (!connectionString) throw new Error("Conexão da homologação Comercial indisponível.");
   return (pool ??= new pg.Pool({ connectionString, max: 4, connectionTimeoutMillis: 5000 }));
 }
+const getPool = getHomologationPool;
 
 export async function findHomologationUser(key: "username" | "open_id", value: string): Promise<User | undefined> {
   const { rows: [row] } = await getPool().query<{ dados: User }>(

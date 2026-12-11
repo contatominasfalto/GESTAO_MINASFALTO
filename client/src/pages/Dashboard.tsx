@@ -3,6 +3,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useAuth } from "@/_core/hooks/useAuth";
+import { usePermissions } from "@/_core/hooks/usePermissions";
 import ContatoForm from "@/components/ContatoForm";
 import CSVImportForm from "@/components/CSVImportForm";
 import HistoricoModal from "@/components/HistoricoModal";
@@ -117,6 +118,7 @@ const tableColumns: { key: SortColumn; label: string; align?: "num" }[] = [
 export default function Dashboard() {
   const [, navigate] = useLocation();
   const { user } = useAuth();
+  const permissions = usePermissions();
   const utils = trpc.useUtils();
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState("TODOS");
@@ -365,7 +367,8 @@ export default function Dashboard() {
         <button className="desk-action action-delete" onClick={openDelete} disabled={homologation || !currentPedido}>
           <Trash2 size={13} /> Excluir
         </button>
-        <button className="desk-action action-stock" onClick={() => navigate("/estoque")} disabled={homologation}>
+        <button className="desk-action action-stock" onClick={() => navigate("/estoque")}
+          disabled={!permissions.can("estoque", "access") || !permissions.can("estoque", "read")}>
           <Warehouse size={13} /> Estoque
         </button>
       </nav>

@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import { useAuth } from "@/_core/hooks/useAuth";
+import { usePermissions } from "@/_core/hooks/usePermissions";
 import { Button } from "@/components/ui/button";
 import {
   Table,
@@ -34,7 +35,11 @@ import minasfaltoLogo from "@/assets/minasfalto-logo.jpg";
 export default function StockPage() {
   const [, navigate] = useLocation();
   const { user } = useAuth();
-  const { movements, deleteMovement, isLoading, getTotalByPeriod } = useStock();
+  const { movements, deleteMovement, isLoading, getTotalByPeriod, error, reload } = useStock();
+  const permissions = usePermissions();
+  const canCreate = permissions.can("estoque", "create");
+  const canEdit = permissions.can("estoque", "update");
+  const canDelete = permissions.can("estoque", "delete");
   const [modalOpen, setModalOpen] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<any>(null);
@@ -107,12 +112,13 @@ export default function StockPage() {
   };
 
   const handleEdit = (id: string) => {
+    if (!canEdit) return;
     setEditId(id);
     setModalOpen(true);
   };
 
   const confirmDelete = async () => {
-    if (!deleteTarget) return;
+    if (!canDelete || !deleteTarget) return;
     try {
       await deleteMovement(deleteTarget.id);
       toast.success("Movimentacao excluida com sucesso!");
@@ -298,6 +304,7 @@ export default function StockPage() {
           type="button"
           className="stock-action stock-action-new"
           onClick={() => setModalOpen(true)}
+          disabled={!canCreate || isLoading || Boolean(error)}
         >
           <Plus className="h-4 w-4" />
           Novo Lancamento
@@ -345,6 +352,11 @@ export default function StockPage() {
           <div className="flex items-center justify-center h-64">
             <RefreshCw className="h-8 w-8 animate-spin text-muted-foreground" />
           </div>
+        ) : error ? (
+          <div role="alert" className="flex flex-col items-center justify-center h-64 space-y-4">
+            <p>Falha ao consultar o estoque: {error}</p>
+            <Button variant="outline" onClick={reload}>Tentar novamente</Button>
+          </div>
         ) : movements.length === 0 ? (
           <div className="flex flex-col items-center justify-center h-64 space-y-4">
             <div className="text-center">
@@ -352,14 +364,14 @@ export default function StockPage() {
               <p className="text-muted-foreground">
                 Nenhuma movimentacao cadastrada
               </p>
-              <p className="text-sm text-muted-foreground">
+              {canCreate && <p className="text-sm text-muted-foreground">
                 Comece registrando sua primeira movimentacao de estoque
-              </p>
+              </p>}
             </div>
-            <Button variant="outline" onClick={() => setModalOpen(true)}>
+            {canCreate && <Button variant="outline" onClick={() => setModalOpen(true)}>
               <Plus className="h-4 w-4 mr-2" />
               Primeira movimentacao
-            </Button>
+            </Button>}
           </div>
         ) : (
           <>
@@ -434,6 +446,7 @@ export default function StockPage() {
                             variant="ghost"
                             size="icon"
                             onClick={() => handleEdit(item.id)}
+                            disabled={!canEdit}
                             className="stock-icon-button"
                           >
                             <Pencil className="h-4 w-4" />
@@ -442,6 +455,7 @@ export default function StockPage() {
                             variant="ghost"
                             size="icon"
                             onClick={() => setDeleteTarget(item)}
+                            disabled={!canDelete}
                             className="stock-icon-button"
                           >
                             <Trash2 className="h-4 w-4" />

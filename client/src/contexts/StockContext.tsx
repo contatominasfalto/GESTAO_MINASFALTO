@@ -67,6 +67,8 @@ interface StockContextType {
     finalStock: number;
   };
   isLoading: boolean;
+  error: string | null;
+  reload: () => void;
 }
 
 const WEEKDAYS = [
@@ -184,7 +186,7 @@ const isFirstMovement = (
 
 export function StockProvider({ children }: { children: React.ReactNode }) {
   const utils = trpc.useUtils();
-  const { data = [], isLoading } = trpc.estoque.list.useQuery();
+  const { data = [], isLoading, error, refetch } = trpc.estoque.list.useQuery();
   const createMutation = trpc.estoque.create.useMutation();
   const updateMutation = trpc.estoque.update.useMutation();
   const deleteMutation = trpc.estoque.delete.useMutation();
@@ -314,6 +316,8 @@ export function StockProvider({ children }: { children: React.ReactNode }) {
     canEditInitialStock,
     getTotalByPeriod,
     isLoading,
+    error: error?.message ?? null,
+    reload: () => { void refetch(); },
   };
 
   return (

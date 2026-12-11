@@ -124,9 +124,9 @@ function Router() {
         {modulePage("alimentacao", "Alimentação", <Alimentacao />)}
       </Route>
       <Route path={"/estoque"}>
-        {modulePage("estoque", "Estoque", <StockProvider>
+        {permissions.can("estoque", "access") && permissions.can("estoque", "read") ? <StockProvider>
           <StockPage />
-        </StockProvider>)}
+        </StockProvider> : denied}
       </Route>
       <Route path={"/compras"}>{modulePage("compras", "Controle de Cotação", <Compras />)}</Route>
       <Route path={"/controle-usuarios"}>{permissions.can("usuarios", "access") ? <ControleUsuarios /> : denied}</Route>

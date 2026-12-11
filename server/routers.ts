@@ -12,6 +12,7 @@ import { z } from "zod";
 import * as db from "./db";
 import * as crtiSync from "./crti-sync";
 import { getCommercialHopStatus, requestCommercialHopUpdate } from "./commercial-hop-jobs";
+import { createHomologationStock, deleteHomologationStock, listHomologationStock, updateHomologationStock } from "./stock-homologation";
 import {
   findHomologationUser, getHomologationLastUpdate, getHomologationStatuses,
   isCommercialHomologation, listHomologationOrders, listHomologationAccounts, saveHomologationAccount,
@@ -874,12 +875,14 @@ export const appRouter = router({
   }),
 
   estoque: router({
-    list: protectedProcedure.query(() => db.listEstoqueMovimentacoes()),
+    list: protectedProcedure.query(() =>
+      isCommercialHomologation() ? listHomologationStock() : db.listEstoqueMovimentacoes()
+    ),
 
     create: protectedProcedure
       .input(estoqueMovimentacaoSchema)
       .mutation(({ input, ctx }) =>
-        db.createEstoqueMovimentacao({
+        isCommercialHomologation() ? createHomologationStock(input, ctx.user.name || "Sistema") : db.createEstoqueMovimentacao({
           ...input,
           usuario: ctx.user?.name || "Sistema",
         })
@@ -893,7 +896,7 @@ export const appRouter = router({
         })
       )
       .mutation(({ input, ctx }) =>
-        db.updateEstoqueMovimentacao(
+        isCommercialHomologation() ? updateHomologationStock(input.id, input.data, ctx.user.name || "Sistema") : db.updateEstoqueMovimentacao(
           input.id,
           input.data,
           ctx.user?.name || "Sistema"
@@ -902,7 +905,9 @@ export const appRouter = router({
 
     delete: protectedProcedure
       .input(z.number().int().positive())
-      .mutation(({ input }) => db.deleteEstoqueMovimentacao(input)),
+      .mutation(({ input }) =>
+        isCommercialHomologation() ? deleteHomologationStock(input) : db.deleteEstoqueMovimentacao(input)
+      ),
   }),
 
   pedidosObras: router({
