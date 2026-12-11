@@ -6,6 +6,7 @@ import { ACCESS_CATALOG, effectAllows, isMasterIdentity, legacyProfileEffect, re
 import { hashPassword, verifyPassword } from "./password-security";
 import { ENV } from "./_core/env";
 import { isLegacyEnvironmentUser } from "./local-login-users";
+import { findHomologationPermission, isCommercialHomologation } from "./commercial-homologation";
 
 type ManagedUserInput = {
   username: string;
@@ -244,6 +245,15 @@ export async function replaceUserPermissionRows(userId: number, entries: Array<{
 }
 
 export async function getEffectivePermission(user: User, resourceKey: string, actionKey: PermissionAction): Promise<PermissionEffect> {
+  if (isCommercialHomologation()) {
+    if (user.status !== "active") return "deny";
+    const allowed = (resourceKey === "inicio" && ["access", "read"].includes(actionKey)) ||
+      (resourceKey === "comercial" && ["access", "read", "sync"].includes(actionKey));
+    if (!allowed) return "deny";
+    if (isMasterIdentity(user)) return "allow";
+    return await findHomologationPermission(user, resourceKey, actionKey) ??
+      legacyProfileEffect(user.profile, resourceKey, actionKey);
+  }
   if (isMasterIdentity(user)) return "allow";
   if ((user as any).status && (user as any).status !== "active") return "deny";
   if (!user.id || user.id < 1) return legacyProfileEffect(user.profile || user.name, resourceKey, actionKey);

@@ -8,6 +8,7 @@ import { registerStorageProxy } from "./storageProxy";
 import { appRouter } from "../routers";
 import { registerMedicaoPdfRoutes } from "../medicao-pdf";
 import { getAppBasePath } from "./basePath";
+import { getHomologationLastUpdate, isCommercialHomologation } from "../commercial-homologation";
 import { createContext } from "./context";
 import { serveStatic, setupVite } from "./vite";
 
@@ -31,8 +32,21 @@ async function findAvailablePort(startPort: number = 3000): Promise<number> {
 }
 
 async function startServer() {
+  if (isCommercialHomologation() && (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32)) {
+    throw new Error("Defina um JWT_SECRET exclusivo de pelo menos 32 caracteres para a homologação.");
+  }
   const app = express();
   const server = createServer(app);
+  if (isCommercialHomologation()) {
+    app.get("/healthz", async (_req, res) => {
+      try {
+        await getHomologationLastUpdate();
+        res.sendStatus(200);
+      } catch {
+        res.sendStatus(503);
+      }
+    });
+  }
   // Configure body parser with larger size limit for file uploads
   app.use(express.json({ limit: "50mb" }));
   app.use(express.urlencoded({ limit: "50mb", extended: true }));

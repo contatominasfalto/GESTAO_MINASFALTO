@@ -5,6 +5,7 @@ import type { TrpcContext } from "./context";
 import { assertPermission } from "../access-control-db";
 import { isMasterIdentity, permissionTargetForProcedure } from "../../shared/access-control";
 import { recordAudit } from "../system-audit";
+import { isCommercialHomologation } from "../commercial-homologation";
 
 const t = initTRPC.context<TrpcContext>().create({
   transformer: superjson,
@@ -51,6 +52,10 @@ const requireUser = t.middleware(async opts => {
 const requireEffectivePermission = t.middleware(async (opts) => {
   const { ctx, next } = opts;
   if (!ctx.user) throw new TRPCError({ code: "UNAUTHORIZED", message: UNAUTHED_ERR_MSG });
+  if (isCommercialHomologation() && ![
+    "auth.permissions", "pedidos.list", "pedidos.statusHomologacao",
+    "crti.ultimaAtualizacao", "crti.estadoSincronizacaoHop", "crti.solicitarSincronizacaoHop",
+  ].includes(opts.path)) throw new TRPCError({ code: "FORBIDDEN", message: "Operação indisponível na homologação Comercial." });
   const target = permissionTargetForProcedure(opts.path, opts.type);
   await assertPermission(ctx.user, target.resource, target.action);
   return next({ ctx: { ...ctx, user: ctx.user } });
@@ -60,7 +65,7 @@ export const protectedProcedure = t.procedure.use(requireUser).use(requireEffect
 
 export const masterProcedure = t.procedure.use(requireUser).use(
   t.middleware(async ({ ctx, next }) => {
-    if (!isMasterIdentity(ctx.user)) {
+    if (isCommercialHomologation() || !isMasterIdentity(ctx.user)) {
       throw new TRPCError({ code: "FORBIDDEN", message: "Acesso exclusivo do usuário master admfull." });
     }
     return next({ ctx: { ...ctx, user: ctx.user } });
@@ -71,7 +76,7 @@ export const adminProcedure = t.procedure.use(
   t.middleware(async opts => {
     const { ctx, next } = opts;
 
-    if (!ctx.user || !isMasterIdentity(ctx.user)) {
+    if (isCommercialHomologation() || !ctx.user || !isMasterIdentity(ctx.user)) {
       throw new TRPCError({ code: "FORBIDDEN", message: NOT_ADMIN_ERR_MSG });
     }
 

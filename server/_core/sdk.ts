@@ -6,6 +6,7 @@ import type { Request } from "express";
 import { SignJWT, jwtVerify } from "jose";
 import type { User } from "../../drizzle/schema";
 import * as db from "../db";
+import { findHomologationUser, isCommercialHomologation } from "../commercial-homologation";
 import { ENV } from "./env";
 import type {
   ExchangeTokenRequest,
@@ -283,6 +284,12 @@ class SDKServer {
 
     if (!session) {
       throw ForbiddenError("Invalid session cookie");
+    }
+
+    if (isCommercialHomologation()) {
+      const user = await findHomologationUser("open_id", session.openId);
+      if (user?.status !== "active") throw ForbiddenError("User is inactive or missing");
+      return user;
     }
 
     if (session.openId.startsWith(CRON_OPEN_ID_PREFIX)) {

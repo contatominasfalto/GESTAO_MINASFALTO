@@ -12,6 +12,10 @@ import { z } from "zod";
 import * as db from "./db";
 import * as crtiSync from "./crti-sync";
 import { getCommercialHopStatus, requestCommercialHopUpdate } from "./commercial-hop-jobs";
+import {
+  findHomologationUser, getHomologationLastUpdate, getHomologationStatuses,
+  isCommercialHomologation, listHomologationOrders,
+} from "./commercial-homologation";
 import * as csvImport from "./csv-import";
 import * as alimentacao from "./alimentacao";
 import * as compras from "./compras";
@@ -79,14 +83,14 @@ function getLocalLoginCredentials() {
 
 function isLocalLoginEnabled() {
   return (
-    Boolean(ENV.databaseUrl) ||
+    isCommercialHomologation() || Boolean(ENV.databaseUrl) ||
     Object.values(getLocalLoginCredentials()).some(Boolean)
   );
 }
 
 function isOAuthEnabled() {
   return Boolean(
-    ENV.appId && ENV.oAuthServerUrl && process.env.VITE_OAUTH_PORTAL_URL
+    !isCommercialHomologation() && ENV.appId && ENV.oAuthServerUrl && process.env.VITE_OAUTH_PORTAL_URL
   );
 }
 
@@ -562,6 +566,7 @@ export const appRouter = router({
       localLoginEnabled: isLocalLoginEnabled(),
       oauthEnabled: isOAuthEnabled(),
       bypassEnabled: isTruthy(process.env.LOCAL_AUTH_BYPASS),
+      commercialHomologation: isCommercialHomologation(),
     })),
     localLogin: publicProcedure
       .input(
@@ -582,14 +587,14 @@ export const appRouter = router({
         const credentials = getLocalLoginCredentials();
         const expectedPassword =
           credentials[username as keyof typeof credentials];
-        const persistedUser =
+        const persistedUser = isCommercialHomologation() ? await findHomologationUser("username", username) :
           (await db.getUserByUsername(username)) ??
           (await db.getUserByOpenId(
             `${LOCAL_LOGIN_OPEN_ID_PREFIX}${username}`
           ));
         const validCredentials =
           Boolean(persistedUser) &&
-          (isLegacyEnvironmentUser(persistedUser)
+          (!isCommercialHomologation() && isLegacyEnvironmentUser(persistedUser)
             ? Boolean(expectedPassword) && input.password === expectedPassword
             : Boolean(persistedUser.passwordHash) &&
               (await verifyPassword(
@@ -620,7 +625,7 @@ export const appRouter = router({
         );
         const cookieOptions = getSessionCookieOptions(ctx.req);
         ctx.res.cookie(COOKIE_NAME, sessionToken, cookieOptions);
-        triggerCostPanelLoginAutomation(username);
+        if (!isCommercialHomologation()) triggerCostPanelLoginAutomation(username);
 
         return { success: true } as const;
       }),
@@ -724,6 +729,9 @@ export const appRouter = router({
   // PEDIDOS
   // ─────────────────────────────────────────────
   pedidos: router({
+    statusHomologacao: protectedProcedure.query(() =>
+      isCommercialHomologation() ? getHomologationStatuses() : []
+    ),
     list: protectedProcedure
       .input(
         z
@@ -737,7 +745,7 @@ export const appRouter = router({
           .optional()
       )
       .query(async ({ input }) => {
-        return db.listPedidos(input);
+        return isCommercialHomologation() ? listHomologationOrders(input) : db.listPedidos(input);
       }),
 
     getById: protectedProcedure.input(z.number()).query(async ({ input }) => {
@@ -1813,7 +1821,7 @@ export const appRouter = router({
     ),
 
     ultimaAtualizacao: protectedProcedure.query(() =>
-      db.getUltimaSincronizacao()
+      isCommercialHomologation() ? getHomologationLastUpdate() : db.getUltimaSincronizacao()
     ),
 
     testarConexao: protectedProcedure.query(async () => {

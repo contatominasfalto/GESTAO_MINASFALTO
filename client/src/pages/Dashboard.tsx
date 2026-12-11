@@ -134,6 +134,11 @@ export default function Dashboard() {
   const [sortColumn, setSortColumn] = useState<SortColumn>("pedido");
   const [sortDirection, setSortDirection] = useState<SortDirection>("asc");
   const pedidosTableRef = useRef<HTMLDivElement | null>(null);
+  const { data: authConfig } = trpc.auth.config.useQuery();
+  const homologation = authConfig?.commercialHomologation === true;
+  const { data: sourceStatuses = [] } = trpc.pedidos.statusHomologacao.useQuery(undefined, {
+    enabled: homologation,
+  });
 
   const { data: pedidos = [], error: pedidosError, isLoading, refetch } = trpc.pedidos.list.useQuery({
     status: statusFilter,
@@ -178,8 +183,9 @@ export default function Dashboard() {
   const visiblePedidos = useMemo(() => {
     const multiplier = sortDirection === "asc" ? 1 : -1;
     return [...(pedidos as any[])].sort((left, right) => {
-      const leftValue = sortValue(left, sortColumn);
-      const rightValue = sortValue(right, sortColumn);
+      const exactStatus = homologation && sortColumn === "status";
+      const leftValue = exactStatus ? left.status : sortValue(left, sortColumn);
+      const rightValue = exactStatus ? right.status : sortValue(right, sortColumn);
 
       if (typeof leftValue === "number" && typeof rightValue === "number") {
         return (leftValue - rightValue) * multiplier;
@@ -187,8 +193,10 @@ export default function Dashboard() {
 
       return compareText(leftValue, rightValue) * multiplier;
     });
-  }, [pedidos, sortColumn, sortDirection]);
-  const currentPedido = selectedPedido ?? visiblePedidos[0] ?? null;
+  }, [pedidos, sortColumn, sortDirection, homologation]);
+  const currentPedido = (homologation
+    ? visiblePedidos.find(pedido => pedido.id === selectedPedido?.id)
+    : selectedPedido) ?? visiblePedidos[0] ?? null;
   const activities = trpc.pedidos.atividades.list.useQuery(undefined, { enabled: isActivitiesOpen });
   const createActivity = trpc.pedidos.atividades.create.useMutation({
     onSuccess: () => {
@@ -325,7 +333,7 @@ export default function Dashboard() {
           <h1>TAP FACIL 25 KG E A GRANEL</h1>
         </div>
         <div className="desktop-titlebar-actions">
-          <button type="button" className="desktop-activities-button" onClick={openActivities}>
+          <button type="button" className="desktop-activities-button" onClick={openActivities} disabled={homologation}>
             <ListTodo size={14} /> Lista de Atividades
           </button>
           <button
@@ -342,22 +350,22 @@ export default function Dashboard() {
       </header>
 
       <nav className="desktop-toolbar">
-        <button className="desk-action action-new" onClick={() => setIsNewPedidoOpen(true)}>
+        <button className="desk-action action-new" onClick={() => setIsNewPedidoOpen(true)} disabled={homologation}>
           <X size={14} /> Novo Pedido
         </button>
-        <button className="desk-action action-edit" onClick={openEdit} disabled={!currentPedido}>
+        <button className="desk-action action-edit" onClick={openEdit} disabled={homologation || !currentPedido}>
           <Edit2 size={13} /> Editar
         </button>
-        <button className="desk-action action-contact" onClick={openContato} disabled={!currentPedido}>
+        <button className="desk-action action-contact" onClick={openContato} disabled={homologation || !currentPedido}>
           <Phone size={13} /> Registrar Contato
         </button>
-        <button className="desk-action action-history" onClick={openHistorico} disabled={!currentPedido}>
+        <button className="desk-action action-history" onClick={openHistorico} disabled={homologation || !currentPedido}>
           <FileText size={13} /> Histórico
         </button>
-        <button className="desk-action action-delete" onClick={openDelete} disabled={!currentPedido}>
+        <button className="desk-action action-delete" onClick={openDelete} disabled={homologation || !currentPedido}>
           <Trash2 size={13} /> Excluir
         </button>
-        <button className="desk-action action-stock" onClick={() => navigate("/estoque")}>
+        <button className="desk-action action-stock" onClick={() => navigate("/estoque")} disabled={homologation}>
           <Warehouse size={13} /> Estoque
         </button>
       </nav>
@@ -370,14 +378,13 @@ export default function Dashboard() {
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="TODOS">TODOS</SelectItem>
-            <SelectItem value="PENDENTE">PENDENTE</SelectItem>
-            <SelectItem value={STATUS_SAIDA_OK}>{STATUS_SAIDA_OK}</SelectItem>
-            <SelectItem value="CANCELADO">CANCELADO</SelectItem>
+            {(homologation ? sourceStatuses : ["PENDENTE", STATUS_SAIDA_OK, "CANCELADO"])
+              .map(status => <SelectItem key={status} value={status}>{status}</SelectItem>)}
           </SelectContent>
         </Select>
 
         <label>Prioridade:</label>
-        <Select value={prioridadeFilter} onValueChange={setPrioridadeFilter}>
+        <Select value={prioridadeFilter} onValueChange={setPrioridadeFilter} disabled={homologation}>
           <SelectTrigger className="desktop-select">
             <SelectValue />
           </SelectTrigger>
@@ -397,7 +404,7 @@ export default function Dashboard() {
           className="desktop-search"
         />
 
-        <button className="desktop-refresh" onClick={() => sincronizarCrti({ dias: 120 })} disabled={isSyncingCrti}>
+        <button className="desktop-refresh" onClick={() => homologation ? void refetch() : sincronizarCrti({ dias: 120 })} disabled={isSyncingCrti}>
           <RefreshCw size={13} /> {isSyncingCrti ? "Sincronizando..." : "Atualizar"}
         </button>
       </section>
@@ -451,6 +458,7 @@ export default function Dashboard() {
                       className={selected ? "selected" : ""}
                       onClick={() => setSelectedPedido(pedido)}
                       onDoubleClick={() => {
+                        if (homologation) return;
                         setSelectedPedido(pedido);
                         setIsEditPedidoOpen(true);
                       }}
@@ -459,15 +467,15 @@ export default function Dashboard() {
                       <td>{pedido.dataPedido}</td>
                       <td className="desktop-client">{pedido.cliente}</td>
                       <td className="desktop-status">
-                        {formatStatus(pedido.status) === "PENDENTE" ? <span className="status-dot" /> : null}
-                        {formatStatus(pedido.status)}
+                        {!homologation && formatStatus(pedido.status) === "PENDENTE" ? <span className="status-dot" /> : null}
+                        {homologation ? pedido.status : formatStatus(pedido.status)}
                       </td>
-                      <td>{formatPrioridade(pedido.prioridade)}</td>
-                      <td className="num">{formatDecimal(pedido.qtde)}</td>
+                      <td>{homologation ? "—" : formatPrioridade(pedido.prioridade)}</td>
+                      <td className="num">{homologation ? "—" : formatDecimal(pedido.qtde)}</td>
                       <td className="num">{formatDecimal(pedido.qtdeTapFacil)}</td>
                       <td className="num">{formatDecimal(pedido.qtdeGranel, 3)}</td>
-                      <td className="num">{formatCurrency(pedido.totalPedido)}</td>
-                      <td className="num">{formatCurrency(pedido.saldo)}</td>
+                      <td className="num">{homologation && pedido.totalPedido == null ? "—" : formatCurrency(pedido.totalPedido)}</td>
+                      <td className="num">{homologation && pedido.saldo == null ? "—" : formatCurrency(pedido.saldo)}</td>
                       <td>{pedido.dataEntrega}</td>
                     </tr>
                   );
@@ -479,11 +487,11 @@ export default function Dashboard() {
       </main>
 
       <footer className="desktop-footer">
-        <div className="desktop-subtotals">
+        {homologation ? <div className="desktop-subtotals">Saldos pendentes disponíveis após a conferência das saídas do CRTI.</div> : <div className="desktop-subtotals">
           <strong>SUBTOTAL DOS PEDIDOS EXIBIDOS:</strong>
           <span>Tap Fácil (sacos): <b>{formatDecimal(totals.tapFacil)}</b></span>
           <span>A Granel Total (ton): <b>{formatDecimal(totals.granel, 3)}</b></span>
-        </div>
+        </div>}
         <div className="desktop-statusbar">
           <span>
             {visiblePedidos.length} pedido(s) exibido(s) | Última atualização: {formatDateTime(ultimaAtualizacao)}

@@ -1,5 +1,6 @@
 import type mysql from "mysql2/promise";
 import { getMysqlPool } from "./db";
+import { isCommercialHomologation } from "./commercial-homologation";
 
 const MODULE_LABELS: Record<string, string> = {
   pedidos: "Comercial", contatos: "Comercial", historico: "Comercial", atividadesComerciais: "Comercial",
@@ -47,6 +48,12 @@ export async function recordAudit(event: {
   path: string; input?: unknown; user?: any; result: "success" | "error"; error?: unknown;
   ipAddress?: string | null; userAgent?: string | null;
 }) {
+  if (isCommercialHomologation()) {
+    console.info("[Auditoria Comercial]", JSON.stringify({
+      path: event.path, userId: event.user?.id ?? null, result: event.result,
+    }));
+    return;
+  }
   try {
     await ensureSchema();
     const pool = await getMysqlPool();
