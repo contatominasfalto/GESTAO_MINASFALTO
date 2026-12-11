@@ -1,12 +1,15 @@
 import pg from "pg";
+import { TRPCError } from "@trpc/server";
 import type { User } from "../drizzle/schema";
-import type { PermissionEffect } from "../shared/access-control";
+import { normalizeIdentity, type PermissionEffect } from "../shared/access-control";
+import { hashPassword } from "./password-security";
 
 export function isCommercialHomologation() {
   return process.env.COMMERCIAL_HOMOLOGATION === "true";
 }
 
 let pool: pg.Pool | undefined;
+const adminUsername = "admfull";
 function getPool() {
   const connectionString = process.env.COMMERCIAL_HOMOLOGATION_DATABASE_URL;
   if (!connectionString) throw new Error("Conexão da homologação Comercial indisponível.");
@@ -17,8 +20,10 @@ export async function findHomologationUser(key: "username" | "open_id", value: s
   const { rows: [row] } = await getPool().query<{ dados: User }>(
     `SELECT dados FROM crti_homologacao.comercial_usuarios WHERE ${key} = $1`, [value]
   );
-  if (!row) return undefined;
-  const user = row.dados;
+  return row && restoreDates(row.dados);
+}
+
+function restoreDates(user: User): User {
   return {
     ...user,
     createdAt: new Date(user.createdAt),
@@ -26,6 +31,115 @@ export async function findHomologationUser(key: "username" | "open_id", value: s
     lastSignedIn: new Date(user.lastSignedIn),
     archivedAt: user.archivedAt ? new Date(user.archivedAt) : null,
   };
+}
+
+export function isHomologationAdmin(user: User) {
+  return user.id === 0 && user.username === adminUsername && user.isProtected;
+}
+
+export async function bootstrapHomologationAdmin() {
+  const password = process.env.COMMERCIAL_HOMOLOGATION_ADMIN_PASSWORD;
+  if (!password) return;
+  const existing = await findHomologationUser("username", adminUsername);
+  if (existing) {
+    if (!isHomologationAdmin(existing)) throw new Error("Já existe um login admfull com cadastro incompatível na homologação.");
+    return;
+  }
+  if (password.length < 12) throw new Error("A senha inicial do administrador deve ter pelo menos 12 caracteres.");
+  const now = new Date();
+  const admin: User = {
+    id: 0, username: adminUsername, openId: "local_login:admfull", name: "Administrador da homologação",
+    email: null, loginMethod: "managed", role: "admin", profile: "admfull",
+    passwordHash: await hashPassword(password), status: "active", isProtected: true,
+    updatedByUserId: null, archivedAt: null, createdAt: now, updatedAt: now, lastSignedIn: now,
+  };
+  await getPool().query(
+    `INSERT INTO crti_homologacao.comercial_usuarios (id, username, open_id, dados)
+     VALUES ($1,$2,$3,$4) ON CONFLICT (id) DO NOTHING`,
+    [admin.id, admin.username, admin.openId, admin]
+  );
+  const stored = await findHomologationUser("username", adminUsername);
+  if (!stored || !isHomologationAdmin(stored)) throw new Error("Não foi possível preparar o administrador da homologação.");
+}
+
+function safeAccount(user: User, permissionCount = 0) {
+  const { passwordHash, ...account } = restoreDates(user);
+  return {
+    ...account,
+    hasPassword: Boolean(passwordHash),
+    passwordConfigured: Boolean(passwordHash),
+    passwordSource: passwordHash ? "database" as const : "none" as const,
+    permissionCount,
+    protected: isHomologationAdmin(user) || user.isProtected,
+  };
+}
+
+export async function listHomologationAccounts() {
+  const { rows } = await getPool().query<{ dados: User; total: string }>(
+    `SELECT u.dados, (SELECT count(*) FROM crti_homologacao.comercial_permissoes_usuarios p
+       WHERE p.usuario_id = u.id) AS total
+     FROM crti_homologacao.comercial_usuarios u ORDER BY lower(u.dados ->> 'name'), u.username`
+  );
+  return rows.map(row => safeAccount(row.dados, Number(row.total)));
+}
+
+type AccountInput = {
+  username: string; name: string; email?: string | null;
+  profile: NonNullable<User["profile"]>; status: User["status"]; password?: string;
+};
+
+export async function saveHomologationAccount(input: AccountInput, actorId: number, id?: number) {
+  const username = normalizeIdentity(input.username);
+  if (username === adminUsername || input.profile === adminUsername || normalizeIdentity(input.name) === adminUsername) {
+    throw new TRPCError({ code: "FORBIDDEN", message: "A identidade de administrador é reservada." });
+  }
+  if (id === undefined && !input.password) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: "Informe a senha inicial." });
+  }
+  const newHash = input.password && await hashPassword(input.password);
+  const client = await getPool().connect();
+  try {
+    await client.query("BEGIN");
+    await client.query("LOCK TABLE crti_homologacao.comercial_usuarios IN SHARE ROW EXCLUSIVE MODE");
+    const table = "crti_homologacao.comercial_usuarios";
+    const { rows: [existing] } = id === undefined ? { rows: [] as { dados: User }[] } :
+      await client.query<{ dados: User }>(`SELECT dados FROM ${table} WHERE id=$1`, [id]);
+    if (id !== undefined && !existing) throw new TRPCError({ code: "NOT_FOUND" });
+    const current = existing?.dados;
+    if (current && (current.isProtected || isHomologationAdmin(current))) {
+      throw new TRPCError({ code: "FORBIDDEN", message: "O administrador é protegido contra alterações." });
+    }
+    const email = input.email?.trim() || null;
+    const { rowCount } = await client.query(
+      `SELECT 1 FROM ${table} WHERE ($1::int IS NULL OR id <> $1)
+       AND (username = $2 OR ($3::text IS NOT NULL AND lower(dados ->> 'email') = lower($3))) LIMIT 1`,
+      [id ?? null, username, email]
+    );
+    if (rowCount) throw new TRPCError({ code: "CONFLICT", message: "Já existe um usuário com este login ou e-mail." });
+    const now = new Date();
+    const accountId = id ?? (await client.query<{ next: number }>(
+      `SELECT coalesce(max(id), 0) + 1 AS next FROM ${table}`
+    )).rows[0].next;
+    const account: User = {
+      id: accountId, username, openId: current?.openId ?? `managed:${username}`,
+      name: input.name, email, loginMethod: "managed", role: "user", profile: input.profile,
+      status: input.status, isProtected: false, passwordHash: newHash || current?.passwordHash || null,
+      updatedByUserId: actorId, archivedAt: input.status === "archived" ? now : null,
+      updatedAt: now, createdAt: current?.createdAt ?? now, lastSignedIn: current?.lastSignedIn ?? now,
+    };
+    await client.query(
+      `INSERT INTO ${table} (id, username, open_id, dados) VALUES ($1,$2,$3,$4)
+       ON CONFLICT(id) DO UPDATE SET username=EXCLUDED.username, dados=EXCLUDED.dados`,
+      [account.id, account.username, account.openId, account]
+    );
+    await client.query("COMMIT");
+    return safeAccount(account);
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw error;
+  } finally {
+    client.release();
+  }
 }
 
 export async function findHomologationPermission(user: User, resource: string, action: string) {

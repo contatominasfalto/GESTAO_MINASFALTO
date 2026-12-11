@@ -8,7 +8,7 @@ import { registerStorageProxy } from "./storageProxy";
 import { appRouter } from "../routers";
 import { registerMedicaoPdfRoutes } from "../medicao-pdf";
 import { getAppBasePath } from "./basePath";
-import { getHomologationLastUpdate, isCommercialHomologation } from "../commercial-homologation";
+import { bootstrapHomologationAdmin, getHomologationLastUpdate, isCommercialHomologation } from "../commercial-homologation";
 import { createContext } from "./context";
 import { serveStatic, setupVite } from "./vite";
 
@@ -35,6 +35,7 @@ async function startServer() {
   if (isCommercialHomologation() && (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32)) {
     throw new Error("Defina um JWT_SECRET exclusivo de pelo menos 32 caracteres para a homologação.");
   }
+  if (isCommercialHomologation()) await bootstrapHomologationAdmin();
   const app = express();
   const server = createServer(app);
   if (isCommercialHomologation()) {

@@ -32,7 +32,7 @@ async function main() {
          FROM users WHERE lower(username) IN (${placeholders(usernames.length)})`,
         usernames
       );
-      if (users.length !== usernames.length || users.some(user => user.loginMethod !== "local")) {
+      if (users.length !== usernames.length || users.some(user => !["local", "managed"].includes(user.loginMethod ?? ""))) {
         throw new Error("Uma conta selecionada não existe ou não usa login local.");
       }
       const [explicit] = await source.execute<(UserPermission & mysql.RowDataPacket)[]>(

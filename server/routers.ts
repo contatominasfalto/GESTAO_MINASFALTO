@@ -14,7 +14,7 @@ import * as crtiSync from "./crti-sync";
 import { getCommercialHopStatus, requestCommercialHopUpdate } from "./commercial-hop-jobs";
 import {
   findHomologationUser, getHomologationLastUpdate, getHomologationStatuses,
-  isCommercialHomologation, listHomologationOrders,
+  isCommercialHomologation, listHomologationOrders, listHomologationAccounts, saveHomologationAccount,
 } from "./commercial-homologation";
 import * as csvImport from "./csv-import";
 import * as alimentacao from "./alimentacao";
@@ -655,14 +655,16 @@ export const appRouter = router({
   }),
 
   userManagement: router({
-    list: protectedProcedure.query(() => accessDb.listManagedUsers()),
+    list: protectedProcedure.query(() =>
+      isCommercialHomologation() ? listHomologationAccounts() : accessDb.listManagedUsers()
+    ),
     getById: protectedProcedure
       .input(z.number().int().positive())
       .query(({ input }) => accessDb.getManagedUser(input)),
     create: protectedProcedure
       .input(createManagedUserSchema)
       .mutation(({ input, ctx }) =>
-        accessDb.createManagedUser(
+        isCommercialHomologation() ? saveHomologationAccount(input, ctx.user.id) : accessDb.createManagedUser(
           { ...input, email: input.email || null },
           ctx.user!.id
         )
@@ -675,7 +677,7 @@ export const appRouter = router({
         })
       )
       .mutation(({ input, ctx }) =>
-        accessDb.updateManagedUser(
+        isCommercialHomologation() ? saveHomologationAccount(input.data, ctx.user.id, input.id) : accessDb.updateManagedUser(
           input.id,
           { ...input.data, email: input.data.email || null },
           ctx.user!.id
