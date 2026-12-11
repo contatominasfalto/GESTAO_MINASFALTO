@@ -189,7 +189,7 @@ export async function setHomologationAccountPermissions(id: number, entries: Per
   if (keys.some(key => !valid.has(key)) || new Set(keys).size !== keys.length) {
     throw new TRPCError({ code: "BAD_REQUEST", message: "A matriz contém uma permissão desconhecida ou duplicada." });
   }
-  if (!isHomologationAdmin(actor) || id === actor.id) {
+  if (id === actor.id) {
     throw new TRPCError({ code: "FORBIDDEN", message: "Esta matriz não pode ser alterada." });
   }
   const client = await getPool().connect();

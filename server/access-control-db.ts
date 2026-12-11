@@ -237,8 +237,9 @@ export async function getEffectivePermission(user: User, resourceKey: string, ac
   if (isCommercialHomologation()) {
     if (user.status !== "active") return "deny";
     if (resourceKey === "usuarios") {
-      return isHomologationAdmin(user) && ["access", "read", "create", "update", "manage"].includes(actionKey)
-        ? "allow" : "deny";
+      if (!["access", "read", "create", "update", "manage"].includes(actionKey)) return "deny";
+      if (isHomologationAdmin(user)) return "allow";
+      return await findHomologationPermission(user, resourceKey, actionKey) ?? "deny";
     }
     const allowed = (resourceKey === "inicio" && ["access", "read"].includes(actionKey)) ||
       (resourceKey === "comercial" && ["access", "read", "sync"].includes(actionKey));
