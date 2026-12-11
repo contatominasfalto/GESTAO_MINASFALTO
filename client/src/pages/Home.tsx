@@ -52,7 +52,7 @@ export default function Home({ view = "welcome" }: { view?: HomeView }) {
   const userProfile = normalizeUserKey((user as { profile?: unknown } | null)?.profile);
   const userName = normalizeUserKey(user?.name);
   const isAdmfull = [userProfile, normalizeUserKey((user as any)?.username), userName].includes("admfull");
-  const canAccessCosts = permissions.can("custo_obras", "access");
+  const canAccessCosts = permissions.canSee("custo_obras");
   const activeView = view === "costs" && canAccessCosts ? "costs" : "welcome";
   const canSyncCommercial = permissions.can("comercial", "sync");
   const hop = trpc.crti.estadoSincronizacaoHop.useQuery(undefined, {
@@ -100,7 +100,7 @@ export default function Home({ view = "welcome" }: { view?: HomeView }) {
         <nav className="home-menu" aria-label="Menu principal">
           {!collapsed && <span className="home-menu-label">MENU</span>}
 
-          {permissions.can("comercial", "access") && <button
+          {permissions.canSee("comercial") && <button
             type="button"
             className="home-menu-trigger"
             onClick={() => setCommercialOpen((current) => !current)}
@@ -111,12 +111,12 @@ export default function Home({ view = "welcome" }: { view?: HomeView }) {
             {!collapsed && <ChevronDown className={commercialOpen ? "home-chevron open" : "home-chevron"} size={18} />}
           </button>}
 
-          {permissions.can("comercial", "access") && commercialOpen && !collapsed && (
+          {permissions.canSee("comercial") && commercialOpen && !collapsed && (
             <div className="home-submenu">
               <button type="button" onClick={() => navigate("/comercial")}>
                 Painel Comercial
               </button>
-              {permissions.can("estoque", "access") && <button type="button" onClick={() => navigate("/estoque")}>
+              {permissions.canSee("estoque") && <button type="button" onClick={() => navigate("/estoque")}>
                 <Warehouse size={15} />
                 Estoque
               </button>}
@@ -146,19 +146,19 @@ export default function Home({ view = "welcome" }: { view?: HomeView }) {
 
             </>
           )}
-          {permissions.can("licitacoes", "access") && (
+          {permissions.canSee("licitacoes") && (
             <button type="button" className="home-menu-trigger" onClick={() => navigate("/licitacoes")} title="Licitações">
               <FileText size={22} />
               {!collapsed && <span>Licitações</span>}
             </button>
           )}
-          {permissions.can("alimentacao", "access") && (
+          {permissions.canSee("alimentacao") && (
             <button type="button" className="home-menu-trigger" onClick={() => navigate("/alimentacao")} title="Controle de Alimentação">
               <Utensils size={22} />
               {!collapsed && <span>Alimentação</span>}
             </button>
           )}
-          {permissions.can("compras", "access") && (
+          {permissions.canSee("compras") && (
             <button type="button" className="home-menu-trigger" onClick={() => navigate("/compras")} title="Controle de Cotação">
               <ShoppingCart size={22} />
               {!collapsed && <span>Controle de Cotação</span>}

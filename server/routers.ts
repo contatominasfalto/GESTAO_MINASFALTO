@@ -651,7 +651,13 @@ export const appRouter = router({
           }))
         )
       );
-      return { catalog: ACCESS_CATALOG, permissions: rows, commercialHomologation: isCommercialHomologation() };
+      const commercialHomologation = isCommercialHomologation();
+      const menuPermissions = commercialHomologation
+        ? (await getHomologationAccountPermissions(ctx.user.id))
+          .filter(row => row.actionKey === "access")
+          .map(row => ({ resourceKey: row.resourceKey, effect: row.effect }))
+        : undefined;
+      return { catalog: ACCESS_CATALOG, permissions: rows, commercialHomologation, menuPermissions };
     }),
   }),
 
