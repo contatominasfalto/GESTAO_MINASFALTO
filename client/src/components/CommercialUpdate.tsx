@@ -102,7 +102,7 @@ export default function CommercialUpdate({ userId }: { userId: number }) {
           request.mutate();
         }}>
         <RefreshCw size={15} aria-hidden="true" className={active?.situacao === "executando" ? "motion-safe:animate-spin" : undefined} />
-        Atualizar Comercial
+        UPDATE HOP
       </button>
       <button type="button" aria-label={unread ? `Log de atualizações, ${unread} não lidos` : "Log de atualizações"}
         onClick={() => { request.reset(); setSelectedId(undefined); setOpen(true); }}>
