@@ -241,20 +241,25 @@ try {
   const groups = new Map();
   const items = new Set();
   const orderGroups = new Map();
+  let obrasItemsWithoutQuantity = 0;
   for (const row of rows) {
     const key = `${row.status_ped}:${row.id_tipo_pedido}`;
     const id = String(row.id_ped);
     const item = `${id}:${row.id_item_pedido}`;
-    if (!expected.has(key) || ![id, row.id_item_pedido, row.id_material].every(value => /^[1-9]\d*$/.test(String(value))) ||
-        !Number.isFinite(row.qtde_ped) || row.qtde_ped < 0 || !row.unidade?.trim() || items.has(item) ||
-        (orderGroups.has(id) && orderGroups.get(id) !== key)) {
-      throw new Error("A coleta contém item inválido, duplicado ou com situação divergente.");
-    }
+    const invalid = !expected.has(key) ? "grupo não previsto"
+      : ![id, row.id_item_pedido, row.id_material].every(value => /^[1-9]\d*$/.test(String(value))) ? "identificador inválido"
+      : !(obras && row.qtde_ped == null) && (!Number.isFinite(row.qtde_ped) || row.qtde_ped < 0) ? "quantidade inválida"
+      : !row.unidade?.trim() ? "unidade ausente"
+      : items.has(item) ? "item duplicado"
+      : orderGroups.has(id) && orderGroups.get(id) !== key ? "situação divergente"
+      : null;
+    if (invalid) throw new Error(`Coleta de pedidos inválida (${invalid}) no pedido ${id}.`);
     if (obras && String(row.descricao_tipo_pedido ?? "").normalize("NFD")
       .replace(/\p{M}/gu, "").trim().replace(/\s+/g, " ").toUpperCase() !== "MATERIAL OBRAS PROPRIAS") {
       throw new Error("O tipo retornado pelo CRTI não corresponde a MATERIAL OBRAS PRÓPRIAS.");
     }
     items.add(item);
+    if (obras && row.qtde_ped == null) obrasItemsWithoutQuantity++;
     orderGroups.set(id, key);
     groups.set(key, (groups.get(key) ?? new Set()).add(id));
   }
@@ -263,6 +268,7 @@ try {
   }
   console.log(JSON.stringify({
     pedidos: orderGroups.size, itens: items.size, grupos: expected.size,
+    ...(obras ? { itensSemQuantidade: obrasItemsWithoutQuantity } : {}),
     tempoPedidosMs: Math.round(performance.now() - ordersStartedAt),
   }));
   if (includeSaidas) {
