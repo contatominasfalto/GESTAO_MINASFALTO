@@ -1592,6 +1592,19 @@ table :is(th, td) :where(a, button, input, select, textarea, label, span, strong
   font-weight: 600;
 }
 
+.commercial-update-stop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.commercial-update-stop .desktop-cancel {
+  background: linear-gradient(#d75449, #a12622);
+  color: white;
+}
+
 .commercial-update-run select {
   width: 100%;
   border: 1px solid #9eafc1;

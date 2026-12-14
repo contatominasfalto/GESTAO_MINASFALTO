@@ -22,9 +22,13 @@ const reportFields = [
   "tempoPedidosMs", "tempoSaidasMs", "tempoGravacaoMs",
 ];
 
-function runHop(report) {
-  return new Promise((resolve, reject) => {
-    const child = spawn(COMMERCIAL_HOP_EXECUTABLE, args, { stdio: ["ignore", "pipe", "inherit"], windowsHide: true });
+async function runHop(db, id, report) {
+  const useProcessGroup = process.platform !== "win32";
+  const child = spawn(COMMERCIAL_HOP_EXECUTABLE, args, {
+    stdio: ["ignore", "pipe", "inherit"], windowsHide: true, detached: useProcessGroup,
+    env: { ...process.env, COMMERCIAL_HOP_JOB_ID: id },
+  });
+  const closed = new Promise(resolve => {
     createInterface({ input: child.stdout }).on("line", line => {
       console.log(line);
       if (!line.startsWith("{")) return;
@@ -37,17 +41,59 @@ function runHop(report) {
         // Hop also emits diagnostics that can resemble JSON.
       }
     });
-    child.once("error", reject);
+    child.once("error", error => {
+      console.error("Falha ao iniciar a atualização comercial.", error.code || error.name);
+      resolve(false);
+    });
     child.once("close", code => resolve(code === 0));
   });
+  const terminate = (signal) => {
+    if (!child.pid) return;
+    if (!useProcessGroup) {
+      child.kill(signal);
+      return;
+    }
+    try {
+      process.kill(-child.pid, signal);
+    } catch (error) {
+      if (error.code !== "ESRCH") throw error;
+    }
+  };
+  const polling = new AbortController();
+  const monitor = async () => {
+    while (!polling.signal.aborted) {
+      await delay(2000, undefined, { signal: polling.signal });
+      const { rows: [job] } = await db.query(
+        `SELECT cancelamento_em FROM ${table} WHERE id = $1 AND fase = 'coleta'`, [id]
+      );
+      if (!polling.signal.aborted && job?.cancelamento_em) {
+        terminate("SIGTERM");
+        // Also stop any descendants that did not exit with the main process.
+        await delay(2000);
+        terminate("SIGKILL");
+        return;
+      }
+    }
+  };
+  const watched = monitor().catch(error => {
+    if (error.name !== "AbortError") console.error("Falha ao verificar pedido de parada.", error.code || error.name);
+  });
+  try {
+    return await closed;
+  } finally {
+    polling.abort();
+    await watched;
+  }
 }
 
 async function work(db) {
-  await db.query(`SELECT relatorio FROM ${table} LIMIT 0`);
+  await db.query(`SELECT relatorio, fase, cancelamento_em FROM ${table} LIMIT 0`);
   const { rows: [lock] } = await db.query("SELECT pg_try_advisory_lock($1) AS held", [lockKey]);
   if (!lock.held) return;
   try {
-    await db.query(`UPDATE ${table} SET situacao = 'falhou', concluida_em = now() WHERE situacao = 'executando'`);
+    await db.query(`UPDATE ${table}
+      SET situacao = CASE WHEN cancelamento_em IS NULL THEN 'falhou' ELSE 'cancelada' END, concluida_em = now()
+      WHERE situacao = 'executando'`);
     while (!stopping) {
       await db.query(
         `INSERT INTO ${table} (origem, horario_programado)
@@ -60,8 +106,9 @@ async function work(db) {
          ON CONFLICT DO NOTHING`
       );
       const { rows: [job] } = await db.query(
-        `UPDATE ${table} SET situacao = 'executando', iniciada_em = now()
+        `UPDATE ${table} SET situacao = 'executando', iniciada_em = now(), fase = 'coleta'
          WHERE id = (SELECT id FROM ${table} WHERE situacao = 'pendente' ORDER BY id LIMIT 1)
+           AND situacao = 'pendente'
          RETURNING id`
       );
       if (!job) {
@@ -71,12 +118,14 @@ async function work(db) {
       let succeeded = false;
       const report = {};
       try {
-        succeeded = await runHop(report);
+        succeeded = await runHop(db, job.id, report);
       } catch (error) {
         console.error("Falha ao iniciar a atualização comercial.", error.code || error.name);
       }
       await db.query(
-        `UPDATE ${table} SET situacao = $2, concluida_em = now(), relatorio = $3 WHERE id = $1`,
+        `UPDATE ${table}
+         SET situacao = CASE WHEN cancelamento_em IS NULL THEN $2 ELSE 'cancelada' END,
+             concluida_em = now(), relatorio = $3 WHERE id = $1`,
         [job.id, succeeded ? "concluida" : "falhou", report]
       );
     }

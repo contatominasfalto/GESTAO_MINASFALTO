@@ -10,7 +10,7 @@ function getPool() {
     : undefined;
 }
 
-type JobStatus = "pendente" | "executando" | "concluida" | "falhou";
+type JobStatus = "pendente" | "executando" | "concluida" | "falhou" | "cancelada";
 
 type HopJob = {
   id: string;
@@ -19,6 +19,9 @@ type HopJob = {
   solicitada_em: Date;
   iniciada_em: Date | null;
   concluida_em: Date | null;
+  fase: "coleta" | "gravacao" | null;
+  cancelando: boolean;
+  pode_parar: boolean;
   relatorio: Record<string, number> | null;
 };
 
@@ -27,11 +30,29 @@ export async function getCommercialHopStatus() {
   if (!db) return { enabled: false, jobs: [] as HopJob[] };
   const { rows: jobs } = await db.query<HopJob>(
     `SELECT id, origem, situacao, solicitada_em, iniciada_em, concluida_em,
-            to_jsonb(atualizacao)->'relatorio' AS relatorio
+            to_jsonb(atualizacao)->'relatorio' AS relatorio,
+            to_jsonb(atualizacao)->>'fase' AS fase,
+            situacao = 'executando' AND to_jsonb(atualizacao)->>'cancelamento_em' IS NOT NULL AS cancelando,
+            (to_jsonb(atualizacao) ? 'cancelamento_em')
+              AND to_jsonb(atualizacao)->>'cancelamento_em' IS NULL
+              AND (situacao = 'pendente' OR (situacao = 'executando' AND COALESCE(to_jsonb(atualizacao)->>'fase', '') = 'coleta'))
+              AS pode_parar
        FROM crti_homologacao.comercial_atualizacoes AS atualizacao
       ORDER BY id DESC LIMIT 20`
   );
   return { enabled: true, jobs };
+}
+
+export async function cancelCommercialHopUpdate(id: string) {
+  const db = getPool();
+  if (!db) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Fila do Hop indisponível." });
+  const { rows: [result] } = await db.query<{ accepted: boolean }>(
+    "SELECT crti_homologacao.cancelar_atualizacao_comercial($1::bigint) AS accepted", [id]
+  );
+  if (!result.accepted) {
+    throw new TRPCError({ code: "CONFLICT", message: "A execução já terminou, está sendo parada ou entrou na gravação." });
+  }
+  return { accepted: true };
 }
 
 export async function requestCommercialHopUpdate(userId: number) {

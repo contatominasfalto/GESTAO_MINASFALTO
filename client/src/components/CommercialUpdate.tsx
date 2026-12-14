@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Bell, RefreshCw } from "lucide-react";
+import { Bell, RefreshCw, Square } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { trpc } from "@/lib/trpc";
 
@@ -8,7 +8,14 @@ const statuses = {
   executando: "Atualizando",
   concluida: "Concluída",
   falhou: "Falhou",
+  cancelada: "Cancelada",
 };
+
+function statusLabel(job: { situacao: keyof typeof statuses; cancelando: boolean; fase: string | null }) {
+  if (job.cancelando) return "Parando";
+  if (job.situacao === "executando" && job.fase === "gravacao") return "Gravando no banco";
+  return statuses[job.situacao];
+}
 
 const reportFields = {
   pedidos: "Pedidos consultados",
@@ -46,6 +53,7 @@ export default function CommercialUpdate({ userId }: { userId: number }) {
   });
   const [open, setOpen] = useState(false);
   const [selectedId, setSelectedId] = useState<string>();
+  const [confirmStopId, setConfirmStopId] = useState<string>();
   const [now, setNow] = useState(Date.now);
   const hop = trpc.crti.estadoSincronizacaoHop.useQuery(undefined, {
     retry: false,
@@ -56,6 +64,13 @@ export default function CommercialUpdate({ userId }: { userId: number }) {
       setSelectedId(id);
       void hop.refetch();
     },
+  });
+  const cancel = trpc.crti.cancelarSincronizacaoHop.useMutation({
+    onSuccess: () => {
+      setConfirmStopId(undefined);
+      void hop.refetch();
+    },
+    onError: () => void hop.refetch(),
   });
   const jobs = hop.data?.jobs ?? [];
   const active = jobs.find(job => job.situacao === "pendente" || job.situacao === "executando");
@@ -91,7 +106,7 @@ export default function CommercialUpdate({ userId }: { userId: number }) {
   const elapsed = active ? duration(active.iniciada_em ?? active.solicitada_em, now) : "";
   const statusText = request.isPending ? "Solicitando…"
     : selectedId && !selected ? "Aguardando confirmação da fila…"
-    : active ? `${statuses[active.situacao]} · ${elapsed}`
+    : active ? `${statusLabel(active)} · ${elapsed}`
     : hop.isError ? "Fila indisponível"
     : hop.data?.enabled === false ? "Fila do Hop não configurada" : "";
 
@@ -113,23 +128,52 @@ export default function CommercialUpdate({ userId }: { userId: number }) {
         Log
         {unread > 0 && <span className="commercial-update-badge" aria-hidden="true">{unread}</span>}
       </button>
-      <Dialog open={open} onOpenChange={setOpen}>
+      <Dialog open={open} onOpenChange={value => {
+        setOpen(value);
+        if (!value) setConfirmStopId(undefined);
+      }}>
         <DialogContent className="desktop-dialog commercial-update-dialog">
           <DialogHeader>
             <DialogTitle>Atualização Comercial</DialogTitle>
             <DialogDescription>Histórico de execuções do Hop</DialogDescription>
           </DialogHeader>
+          {selected?.pode_parar && (
+            <div className="commercial-update-stop">
+              {confirmStopId === selected.id ? (
+                <>
+                  <span>Parar a execução #{selected.id}?</span>
+                  <button type="button" disabled={cancel.isPending} onClick={() => setConfirmStopId(undefined)}>Voltar</button>
+                  <button type="button" className="desktop-cancel" disabled={cancel.isPending}
+                    onClick={() => cancel.mutate({ id: selected.id })}>
+                    {cancel.isPending ? "Enviando…" : "Confirmar parada"}
+                  </button>
+                </>
+              ) : (
+                <button type="button" className="desktop-cancel" onClick={() => {
+                  cancel.reset();
+                  setConfirmStopId(selected.id);
+                }}>
+                  <Square size={13} aria-hidden="true" /> Parar atualização
+                </button>
+              )}
+            </div>
+          )}
           {statusText && <p role="status">{statusText}</p>}
           {request.error && <p role="alert">{request.error.message}</p>}
+          {cancel.error && <p role="alert">{cancel.error.message}</p>}
           {request.data?.queued === false && active && <p>Já existe uma atualização em andamento.</p>}
           {jobs.length > 0 && (
             <label className="commercial-update-run">
               Execução
-              <select value={selected?.id ?? ""} onChange={event => setSelectedId(event.target.value)}>
+              <select value={selected?.id ?? ""} onChange={event => {
+                setConfirmStopId(undefined);
+                cancel.reset();
+                setSelectedId(event.target.value);
+              }}>
                 {!selected && <option value="" disabled>Aguardando seleção</option>}
                 {jobs.map(job => (
                   <option key={job.id} value={job.id}>
-                    #{job.id} · {timestamp.format(job.solicitada_em)} · {statuses[job.situacao]}
+                    #{job.id} · {timestamp.format(job.solicitada_em)} · {statusLabel(job)}
                     {job.concluida_em && !read.includes(job.id) ? " · Não lido" : ""}
                   </option>
                 ))}
@@ -140,7 +184,7 @@ export default function CommercialUpdate({ userId }: { userId: number }) {
             <>
               <dl className="commercial-update-details">
                 <dt>Origem</dt><dd>{selected.origem === "agenda" ? "Agendada" : "Manual"}</dd>
-                <dt>Situação</dt><dd>{statuses[selected.situacao]}</dd>
+                <dt>Situação</dt><dd>{statusLabel(selected)}</dd>
                 {selected.iniciada_em && <>
                   <dt>Início</dt><dd>{timestamp.format(selected.iniciada_em)}</dd>
                   <dt>Tempo de execução</dt><dd>{duration(selected.iniciada_em, selected.concluida_em ?? now)}</dd>
@@ -148,6 +192,7 @@ export default function CommercialUpdate({ userId }: { userId: number }) {
                 {selected.concluida_em && <><dt>Término</dt><dd>{timestamp.format(selected.concluida_em)}</dd></>}
               </dl>
               {selected.situacao === "falhou" && <p role="alert">O Hop encerrou com falha. Consulte os logs do worker no Render para diagnosticar.</p>}
+              {selected.situacao === "cancelada" && <p>A execução foi cancelada antes de gravar dados.</p>}
               {selected.relatorio && Object.keys(selected.relatorio).length > 0 ? (
                 <dl className="commercial-update-details">
                   {Object.entries(reportFields).map(([key, label]) => {

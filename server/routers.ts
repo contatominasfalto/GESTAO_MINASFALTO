@@ -14,7 +14,7 @@ import {
 import { z } from "zod";
 import * as db from "./db";
 import * as crtiSync from "./crti-sync";
-import { getCommercialHopStatus, requestCommercialHopUpdate } from "./commercial-hop-jobs";
+import { cancelCommercialHopUpdate, getCommercialHopStatus, requestCommercialHopUpdate } from "./commercial-hop-jobs";
 import { createHomologationStock, deleteHomologationStock, listHomologationStock, updateHomologationStock } from "./stock-homologation";
 import {
   findHomologationUser, getHomologationLastUpdate, getHomologationStatuses,
@@ -1859,6 +1859,9 @@ export const appRouter = router({
   // ─────────────────────────────────────────────
   crti: router({
     estadoSincronizacaoHop: protectedProcedure.query(() => getCommercialHopStatus()),
+    cancelarSincronizacaoHop: protectedProcedure
+      .input(z.object({ id: z.string().regex(/^[1-9]\d{0,18}$/) }))
+      .mutation(({ input }) => cancelCommercialHopUpdate(input.id)),
     solicitarSincronizacaoHop: protectedProcedure.mutation(({ ctx }) =>
       requestCommercialHopUpdate(ctx.user.id)
     ),
