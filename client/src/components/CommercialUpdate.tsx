@@ -134,80 +134,82 @@ export default function CommercialUpdate({ userId }: { userId: number }) {
       }}>
         <DialogContent className="desktop-dialog commercial-update-dialog">
           <DialogHeader>
-            <DialogTitle>Atualização Comercial</DialogTitle>
+            <DialogTitle>UPDATE HOP</DialogTitle>
             <DialogDescription>Histórico de execuções do Hop</DialogDescription>
           </DialogHeader>
-          {selected?.pode_parar && (
-            <div className="commercial-update-stop">
-              {confirmStopId === selected.id ? (
-                <>
-                  <span>Parar a execução #{selected.id}?</span>
-                  <button type="button" disabled={cancel.isPending} onClick={() => setConfirmStopId(undefined)}>Voltar</button>
-                  <button type="button" className="desktop-cancel" disabled={cancel.isPending}
-                    onClick={() => cancel.mutate({ id: selected.id })}>
-                    {cancel.isPending ? "Enviando…" : "Confirmar parada"}
+          <div className="commercial-update-body">
+            {selected?.pode_parar && (
+              <div className="commercial-update-stop">
+                {confirmStopId === selected.id ? (
+                  <>
+                    <span>Parar a execução #{selected.id}?</span>
+                    <button type="button" className="commercial-update-back" disabled={cancel.isPending} onClick={() => setConfirmStopId(undefined)}>Voltar</button>
+                    <button type="button" className="desktop-cancel" disabled={cancel.isPending}
+                      onClick={() => cancel.mutate({ id: selected.id })}>
+                      {cancel.isPending ? "Enviando…" : "Confirmar parada"}
+                    </button>
+                  </>
+                ) : (
+                  <button type="button" className="desktop-cancel" onClick={() => {
+                    cancel.reset();
+                    setConfirmStopId(selected.id);
+                  }}>
+                    <Square size={13} aria-hidden="true" /> Parar atualização
                   </button>
-                </>
-              ) : (
-                <button type="button" className="desktop-cancel" onClick={() => {
+                )}
+              </div>
+            )}
+            {statusText && <p role="status">{statusText}</p>}
+            {request.error && <p role="alert">{request.error.message}</p>}
+            {cancel.error && <p role="alert">{cancel.error.message}</p>}
+            {request.data?.queued === false && active && <p>Já existe uma atualização em andamento.</p>}
+            {jobs.length > 0 && (
+              <label className="commercial-update-run">
+                Execução
+                <select value={selected?.id ?? ""} onChange={event => {
+                  setConfirmStopId(undefined);
                   cancel.reset();
-                  setConfirmStopId(selected.id);
+                  setSelectedId(event.target.value);
                 }}>
-                  <Square size={13} aria-hidden="true" /> Parar atualização
-                </button>
-              )}
-            </div>
-          )}
-          {statusText && <p role="status">{statusText}</p>}
-          {request.error && <p role="alert">{request.error.message}</p>}
-          {cancel.error && <p role="alert">{cancel.error.message}</p>}
-          {request.data?.queued === false && active && <p>Já existe uma atualização em andamento.</p>}
-          {jobs.length > 0 && (
-            <label className="commercial-update-run">
-              Execução
-              <select value={selected?.id ?? ""} onChange={event => {
-                setConfirmStopId(undefined);
-                cancel.reset();
-                setSelectedId(event.target.value);
-              }}>
-                {!selected && <option value="" disabled>Aguardando seleção</option>}
-                {jobs.map(job => (
-                  <option key={job.id} value={job.id}>
-                    #{job.id} · {timestamp.format(job.solicitada_em)} · {statusLabel(job)}
-                    {job.concluida_em && !read.includes(job.id) ? " · Não lido" : ""}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-          {selected ? (
-            <>
-              <dl className="commercial-update-details">
-                <dt>Origem</dt><dd>{selected.origem === "agenda" ? "Agendada" : "Manual"}</dd>
-                <dt>Situação</dt><dd>{statusLabel(selected)}</dd>
-                {selected.iniciada_em && <>
-                  <dt>Início</dt><dd>{timestamp.format(selected.iniciada_em)}</dd>
-                  <dt>Tempo de execução</dt><dd>{duration(selected.iniciada_em, selected.concluida_em ?? now)}</dd>
-                </>}
-                {selected.concluida_em && <><dt>Término</dt><dd>{timestamp.format(selected.concluida_em)}</dd></>}
-              </dl>
-              {selected.situacao === "falhou" && <p role="alert">O Hop encerrou com falha. Consulte os logs do worker no Render para diagnosticar.</p>}
-              {selected.situacao === "cancelada" && <p>A execução foi cancelada antes de gravar dados.</p>}
-              {selected.relatorio && Object.keys(selected.relatorio).length > 0 ? (
+                  {!selected && <option value="" disabled>Aguardando seleção</option>}
+                  {jobs.map(job => (
+                    <option key={job.id} value={job.id}>
+                      #{job.id} · Atualização Comercial · {timestamp.format(job.solicitada_em)} · {statusLabel(job)}
+                      {job.concluida_em && !read.includes(job.id) ? " · Não lido" : ""}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {selected ? (
+              <>
                 <dl className="commercial-update-details">
-                  {Object.entries(reportFields).map(([key, label]) => {
-                    const count = selected.relatorio?.[key];
-                    return count === undefined ? null : (
-                      <div key={key}>
-                        <dt>{label}</dt>
-                        <dd>{key.endsWith("Ms") ? duration(new Date(0), count) : count.toLocaleString("pt-BR")}</dd>
-                      </div>
-                    );
-                  })}
+                  <dt>Origem</dt><dd>{selected.origem === "agenda" ? "Agendada" : "Manual"}</dd>
+                  <dt>Situação</dt><dd>{statusLabel(selected)}</dd>
+                  {selected.iniciada_em && <>
+                    <dt>Início</dt><dd>{timestamp.format(selected.iniciada_em)}</dd>
+                    <dt>Tempo de execução</dt><dd>{duration(selected.iniciada_em, selected.concluida_em ?? now)}</dd>
+                  </>}
+                  {selected.concluida_em && <><dt>Término</dt><dd>{timestamp.format(selected.concluida_em)}</dd></>}
                 </dl>
-              ) : selected.concluida_em && <p>Esta execução terminou sem um resumo registrado.</p>}
-            </>
-          ) : !request.isPending && !hop.isLoading && <p>Nenhuma execução disponível.</p>}
+                {selected.situacao === "falhou" && <p role="alert">O Hop encerrou com falha. Consulte os logs do worker no Render para diagnosticar.</p>}
+                {selected.situacao === "cancelada" && <p>A execução foi cancelada antes de gravar dados.</p>}
+                {selected.relatorio && Object.keys(selected.relatorio).length > 0 ? (
+                  <dl className="commercial-update-details">
+                    {Object.entries(reportFields).map(([key, label]) => {
+                      const count = selected.relatorio?.[key];
+                      return count === undefined ? null : (
+                        <div key={key}>
+                          <dt>{label}</dt>
+                          <dd>{key.endsWith("Ms") ? duration(new Date(0), count) : count.toLocaleString("pt-BR")}</dd>
+                        </div>
+                      );
+                    })}
+                  </dl>
+                ) : selected.concluida_em && <p>Esta execução terminou sem um resumo registrado.</p>}
+              </>
+            ) : !request.isPending && !hop.isLoading && <p>Nenhuma execução disponível.</p>}
+          </div>
         </DialogContent>
       </Dialog>
     </div>

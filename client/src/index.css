@@ -1579,11 +1579,31 @@ table :is(th, td) :where(a, button, input, select, textarea, label, span, strong
   font-weight: 700;
 }
 
-.commercial-update-dialog {
-  width: min(540px, calc(100vw - 24px));
-  max-height: 90vh;
-  overflow: auto;
+[data-slot="dialog-content"].commercial-update-dialog {
+  width: min(600px, calc(100vw - 24px));
+  max-width: none;
+  overflow: hidden;
   color: var(--sap-text);
+}
+
+.commercial-update-dialog [data-slot="dialog-header"] {
+  min-height: 0;
+  padding: 29px 20px 14px;
+  background: linear-gradient(#f8fafc, #e4edf6);
+  border-bottom: 1px solid #c4d2e1;
+}
+
+.commercial-update-dialog [data-slot="dialog-description"] {
+  left: 20px;
+  background: transparent;
+}
+
+.commercial-update-body {
+  min-height: 0;
+  overflow-y: auto;
+  display: grid;
+  gap: 12px;
+  padding: 16px clamp(12px, 4vw, 20px) 20px;
 }
 
 .commercial-update-run {
@@ -1600,6 +1620,23 @@ table :is(th, td) :where(a, button, input, select, textarea, label, span, strong
   gap: 8px;
 }
 
+.commercial-update-stop .desktop-cancel,
+.commercial-update-back {
+  display: inline-flex;
+  width: auto;
+  min-height: 28px;
+  height: auto;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  white-space: nowrap;
+}
+
+.commercial-update-back {
+  border: 1px solid #9eafc1;
+  background: linear-gradient(#ffffff, #dce6f0);
+}
+
 .commercial-update-stop .desktop-cancel {
   background: linear-gradient(#d75449, #a12622);
   color: white;
@@ -1607,6 +1644,7 @@ table :is(th, td) :where(a, button, input, select, textarea, label, span, strong
 
 .commercial-update-run select {
   width: 100%;
+  min-width: 0;
   border: 1px solid #9eafc1;
   background: white;
   padding: 6px;
@@ -1615,10 +1653,10 @@ table :is(th, td) :where(a, button, input, select, textarea, label, span, strong
 
 .commercial-update-details {
   display: grid;
-  grid-template-columns: 1fr auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: 5px 16px;
   border: 1px solid #9eafc1;
-  padding: 10px;
+  padding: 11px 12px;
   background: #eef3f8;
   font-size: 13px;
 }
