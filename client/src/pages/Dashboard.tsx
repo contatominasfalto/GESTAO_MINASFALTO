@@ -1,4 +1,4 @@
-import type { CommercialSortColumn as SortColumn } from "@shared/commercial-orders";
+import { COMMERCIAL_COLUMN_LABELS, COMMERCIAL_SORT_COLUMNS, type CommercialSortColumn as SortColumn } from "@shared/commercial-orders";
 import { trpc } from "@/lib/trpc";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -61,19 +61,7 @@ const formatStatus = (value: unknown) => {
   return "PENDENTE";
 };
 
-const tableColumns: { key: SortColumn; label: string; align?: "num" }[] = [
-  { key: "pedido", label: "Pedido" },
-  { key: "dataPedido", label: "Data Ped." },
-  { key: "cliente", label: "Cliente" },
-  { key: "status", label: "Status" },
-  { key: "prioridade", label: "Prioridade" },
-  { key: "qtde", label: "Qtde", align: "num" },
-  { key: "qtdeTapFacil", label: "Tap Fácil", align: "num" },
-  { key: "qtdeGranel", label: "A Granel", align: "num" },
-  { key: "totalPedido", label: "Total (R$)", align: "num" },
-  { key: "saldo", label: "Saldo (R$)", align: "num" },
-  { key: "dataEntrega", label: "Data Entrega" },
-];
+
 
 export default function Dashboard() {
   const [, navigate] = useLocation();
@@ -99,12 +87,9 @@ export default function Dashboard() {
   const pedidosTableRef = useRef<HTMLDivElement | null>(null);
   const { data: authConfig } = trpc.auth.config.useQuery();
   const homologation = authConfig?.commercialHomologation === true;
-  const columns = homologation ? [
-    ...tableColumns.slice(0, 8),
-    { key: "saldoTapFacil" as const, label: "Saldo Tap Fácil (sacos)" },
-    { key: "saldoGranel" as const, label: "Saldo a granel (t)" },
-    ...tableColumns.slice(8),
-  ] : tableColumns;
+  const columns = COMMERCIAL_SORT_COLUMNS
+    .filter(key => homologation || (key !== "saldoTapFacil" && key !== "saldoGranel"))
+    .map(key => ({ key, label: COMMERCIAL_COLUMN_LABELS[key] }));
   const { data: sourceStatuses = [] } = trpc.pedidos.statusHomologacao.useQuery(undefined, {
     enabled: homologation,
   });
