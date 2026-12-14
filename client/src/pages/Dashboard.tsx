@@ -416,7 +416,7 @@ export default function Dashboard() {
                     >
                       <td>{pedido.pedido}</td>
                       <td>{pedido.dataPedido}</td>
-                      <td className="desktop-client">{pedido.cliente}</td>
+                      <td className="desktop-client"><span>{pedido.cliente}</span></td>
                       <td className="desktop-status">
                         {!homologation && formatStatus(pedido.status) === "PENDENTE" ? <span className="status-dot" /> : null}
                         {homologation ? pedido.status : formatStatus(pedido.status)}

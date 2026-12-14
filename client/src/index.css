@@ -873,6 +873,7 @@ table :is(th, td) :where(a, button, input, select, textarea, label, span, strong
 
 .commercial-homologation-table {
   min-width: 1440px;
+  table-layout: auto;
 }
 
 .commercial-homologation-table th {
@@ -881,6 +882,16 @@ table :is(th, td) :where(a, button, input, select, textarea, label, span, strong
 }
 
 .commercial-homologation-table th:nth-child(3), .commercial-homologation-table td:nth-child(3) { width: 216px; }
+.commercial-homologation-table .desktop-client > span {
+  display: block;
+  max-width: 216px;
+  overflow: hidden;
+}
+.commercial-homologation-table :is(th, td):nth-child(4) {
+  display: table-cell;
+  width: auto;
+  white-space: nowrap;
+}
 .commercial-dashboard-shell .desktop-table :is(th, td):nth-child(6) { width: 94px; text-align: right; }
 .commercial-dashboard-shell .desktop-table :is(th, td):last-child { width: 110px; text-align: center; }
 .commercial-homologation-table :is(th, td):nth-child(8),
