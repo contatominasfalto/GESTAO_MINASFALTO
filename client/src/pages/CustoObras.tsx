@@ -359,18 +359,19 @@ function PaginationControls({
   );
 }
 
-export default function CustoObras() {
+export default function CustoObras({ homologation = false }: { homologation?: boolean }) {
   const [, navigate] = useLocation();
   const { user } = useAuth();
   const utils = trpc.useUtils();
-  const [activeTab, setActiveTab] = useState<ActiveTab>("pedidos");
+  const [tab, setActiveTab] = useState<ActiveTab>("pedidos");
+  const activeTab = homologation ? "tabela" : tab;
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState("TODOS");
   const [despesasSearchTerm, setDespesasSearchTerm] = useState("");
   const [tipoContaFilter, setTipoContaFilter] = useState("TODOS");
   const [somentePagarNaoVinculados, setSomentePagarNaoVinculados] = useState(false);
   const [selectedPedido, setSelectedPedido] = useState<any>(null);
-  const [selectedDespesaId, setSelectedDespesaId] = useState<number | null>(null);
+  const [selectedDespesaId, setSelectedDespesaId] = useState<number | string | null>(null);
   const [modalPedido, setModalPedido] = useState<any>(null);
   const [modalResultTab, setModalResultTab] = useState<"geral" | "cronologico">("geral");
   const [chronologicalOpenYears, setChronologicalOpenYears] = useState<Record<string, boolean>>({});
@@ -451,7 +452,7 @@ export default function CustoObras() {
     search: searchTerm,
     page: pedidosPage,
     pageSize: pedidosPageSize,
-  });
+  }, { enabled: !homologation });
   const pedidosPayload = pedidosResult as unknown as
     | { items?: any[]; total?: number; totalPages?: number }
     | any[]
@@ -460,7 +461,8 @@ export default function CustoObras() {
   const pedidosTotal = Array.isArray(pedidosPayload) ? pedidos.length : pedidosPayload?.total ?? pedidos.length;
   const pedidosTotalPages = Array.isArray(pedidosPayload) ? 1 : pedidosPayload?.totalPages ?? 1;
   const effectiveTipoContaFilter = somentePagarNaoVinculados ? "Pagar" : tipoContaFilter;
-  const { data: despesasResult, error: despesasError, isLoading: isLoadingDespesas } = trpc.despesasTabelaGeral.list.useQuery({
+  const { data: despesasResult, error: despesasError, isLoading: isLoadingDespesas,
+    isFetching: isFetchingDespesas, refetch: refetchDespesas } = trpc.despesasTabelaGeral.list.useQuery({
     tipoConta: effectiveTipoContaFilter,
     search: despesasSearchTerm,
     somenteNaoVinculados: somentePagarNaoVinculados,
@@ -472,7 +474,8 @@ export default function CustoObras() {
   const despesas = despesasResult?.items ?? [];
   const despesasTotal = despesasResult?.total ?? 0;
   const despesasTotalPages = despesasResult?.totalPages ?? 1;
-  const { data: ultimaAtualizacao } = trpc.crti.ultimaAtualizacaoObras.useQuery();
+  const { data: ultimaAtualizacao } = trpc.crti.ultimaAtualizacaoObras.useQuery(undefined, { enabled: !homologation });
+  const coletaFinanceira = despesasResult && "coletadoEm" in despesasResult ? despesasResult.coletadoEm : null;
   const modalPedidoId = Number(modalPedido?.id || 0);
   const { data: modalData, isLoading: isLoadingModal } = trpc.pedidosObras.modal.useQuery(
     { pedidoObraId: modalPedidoId },
@@ -671,16 +674,16 @@ export default function CustoObras() {
           despesa.numeroDocumento,
           despesa.tipoConta,
           despesa.tipoDocumento,
-          despesa.dataEmissao,
-          despesa.dataVencimento,
+          homologation ? formatDateBR(despesa.dataEmissao) : despesa.dataEmissao,
+          homologation ? formatDateBR(despesa.dataVencimento) : despesa.dataVencimento,
           formatCurrency(despesa.valorTotalDocumento),
           despesa.complemento,
           despesa.observacoesAprovacao,
-          despesa.vinculado,
+          despesa.vinculado ?? "—",
         ]),
       ];
       const excelContent = buildExcelWorkbook([
-        { name: "Pedidos Obras", rows: pedidosSheetRows },
+        ...(!homologation ? [{ name: "Pedidos Obras", rows: pedidosSheetRows }] : []),
         { name: "Despesas Tabela Geral", rows: despesasSheetRows },
       ]);
       const blob = new Blob([excelContent], { type: "application/vnd.ms-excel;charset=utf-8;" });
@@ -692,7 +695,8 @@ export default function CustoObras() {
       link.download = `despesas-tabela-geral-${today}.xls`;
       link.click();
       URL.revokeObjectURL(url);
-      toast.success(`${pedidosRows.length} pedido(s) e ${despesasRows.length} despesa(s) exportados.`);
+      toast.success(homologation ? `${despesasRows.length} lançamentos exportados.`
+        : `${pedidosRows.length} pedido(s) e ${despesasRows.length} despesa(s) exportados.`);
     },
     onError: (mutationError) => toast.error(`Erro ao exportar Excel: ${mutationError.message}`),
   });
@@ -1597,7 +1601,7 @@ export default function CustoObras() {
         <img src={minasfaltoLogo} alt="Minasfalto" className="desktop-brand-logo" />
         <div className="desktop-heading">
           <h1>CUSTO OBRAS</h1>
-          <strong>Pedidos de Material Obras Proprias</strong>
+          <strong>{homologation ? "Contas a Pagar e Receber" : "Pedidos de Material Obras Proprias"}</strong>
         </div>
         <button
           type="button"
@@ -1616,6 +1620,7 @@ export default function CustoObras() {
           type="button"
           className={activeTab === "pedidos" ? "active" : ""}
           onClick={() => setActiveTab("pedidos")}
+          disabled={homologation}
         >
           PEDIDOS OBRAS
         </button>
@@ -1788,7 +1793,8 @@ export default function CustoObras() {
               className={`desktop-filter-flag ${somentePagarNaoVinculados ? "active" : ""}`}
               onClick={() => setSomentePagarNaoVinculados((current) => !current)}
               type="button"
-              title="Filtrar contas a pagar sem vinculo"
+              disabled={homologation}
+              title={homologation ? "Vínculos disponíveis no sistema local" : "Filtrar contas a pagar sem vinculo"}
             >
               <Flag size={13} /> Filtrar sem Vinculo
             </button>
@@ -1796,13 +1802,15 @@ export default function CustoObras() {
             <button
               className="desktop-refresh"
               onClick={() => vincularSaidasAutomaticas.mutate()}
-              disabled={vincularSaidasAutomaticas.isPending}
+              disabled={homologation || vincularSaidasAutomaticas.isPending}
             >
               <Link2 size={13} /> {vincularSaidasAutomaticas.isPending ? "Vinculando..." : "Vinculo automatico"}
             </button>
 
-            <button className="desktop-refresh" onClick={() => sincronizarCustos()} disabled={isSyncing}>
-              <RefreshCw size={13} /> {isSyncing ? "Sincronizando..." : "Atualizar CRTI"}
+            <button className="desktop-refresh"
+              onClick={() => homologation ? void refetchDespesas() : sincronizarCustos()}
+              disabled={homologation ? isFetchingDespesas : isSyncing}>
+              <RefreshCw size={13} /> {homologation ? "Recarregar tabela" : isSyncing ? "Sincronizando..." : "Atualizar CRTI"}
             </button>
           </section>
 
@@ -1848,7 +1856,9 @@ export default function CustoObras() {
                     <th className="sortable-column" onClick={() => toggleDespesasSort("observacoesAprovacao")}>
                       Observacoes (Aprovacao)<span className="table-sort-indicator">{despesasSortIndicator("observacoesAprovacao")}</span>
                     </th>
-                    <th className="sortable-column" onClick={() => toggleDespesasSort("vinculado")}>
+                    <th className={homologation ? undefined : "sortable-column"}
+                      title={homologation ? "Vínculos disponíveis no sistema local" : undefined}
+                      onClick={homologation ? undefined : () => toggleDespesasSort("vinculado")}>
                       Vinculado<span className="table-sort-indicator">{despesasSortIndicator("vinculado")}</span>
                     </th>
                   </tr>
@@ -1885,7 +1895,7 @@ export default function CustoObras() {
                         <td className="num">{formatCurrency(despesa.valorTotalDocumento)}</td>
                         <td className="expense-complement" title={despesa.complemento || ""}>{despesa.complemento}</td>
                         <td>{despesa.observacoesAprovacao}</td>
-                        <td className="linked-order-code">{despesa.vinculado}</td>
+                        <td className="linked-order-code">{despesa.vinculado ?? "—"}</td>
                       </tr>
                     ))
                   )}
@@ -1910,7 +1920,9 @@ export default function CustoObras() {
               }}
             />
             <div className="desktop-statusbar">
-              <span>{despesas.length} registro(s) nesta pagina</span>
+              <span>{despesas.length} registro(s) nesta pagina
+                {homologation && coletaFinanceira ? ` | Exportação CRTI: ${formatDateTime(coletaFinanceira)}` : ""}
+              </span>
               <strong>Usuario: {user?.name ?? "admfull"}</strong>
             </div>
           </footer>

@@ -106,7 +106,7 @@ function Router() {
         {permissions.can("inicio", "access") ? <Home /> : denied}
       </Route>
       <Route path={"/comercial"}>{modulePage("comercial", <Dashboard />)}</Route>
-      <Route path={"/custo-obras"}>{modulePage("custo_obras", <CustoObras />)}</Route>
+      <Route path={"/custo-obras"}>{modulePage("custo_obras", <CustoObras homologation={homologation} />)}</Route>
       <Route path={"/licitacoes"}>
         {modulePage("licitacoes", <Licitacoes />)}
       </Route>

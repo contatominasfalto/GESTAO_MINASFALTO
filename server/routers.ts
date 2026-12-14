@@ -1,5 +1,6 @@
 import { COMMERCIAL_SORT_COLUMNS } from "../shared/commercial-orders";
 import { pageHomologationOrders } from "./commercial-homologation";
+import { exportHomologationExpenses, listHomologationExpenses } from "./finance-homologation";
 import { createCommercialActivity, deleteCommercialActivity, listCommercialActivities, updateCommercialActivity } from "./commercial-activities";
 import { createCommercialOrder, deleteCommercialOrder, getCommercialOrder, listCommercialOrderEvents, registerCommercialContact, updateCommercialOrder } from "./commercial-order-operations";
 import { licitacaoItensSchema } from "../shared/licitacao-itens";
@@ -1117,7 +1118,8 @@ export const appRouter = router({
           })
           .optional()
       )
-      .query(({ input }) => db.listDespesasTabelaGeral(input)),
+      .query(async ({ input }) => isCommercialHomologation()
+        ? listHomologationExpenses(input) : db.listDespesasTabelaGeral(input)),
 
     exportExcel: protectedProcedure
       .input(
@@ -1140,6 +1142,9 @@ export const appRouter = router({
           .optional()
       )
       .mutation(async ({ input }) => {
+        if (isCommercialHomologation()) {
+          return { despesas: await exportHomologationExpenses(input?.despesas), pedidos: [] };
+        }
         const [despesas, pedidos] = await Promise.all([
           db.exportDespesasTabelaGeral(input?.despesas),
           db.exportPedidosObras(input?.pedidos),
