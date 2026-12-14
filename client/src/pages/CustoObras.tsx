@@ -363,8 +363,7 @@ export default function CustoObras({ homologation = false }: { homologation?: bo
   const [, navigate] = useLocation();
   const { user } = useAuth();
   const utils = trpc.useUtils();
-  const [tab, setActiveTab] = useState<ActiveTab>("pedidos");
-  const activeTab = homologation ? "tabela" : tab;
+  const [activeTab, setActiveTab] = useState<ActiveTab>(homologation ? "tabela" : "pedidos");
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState("TODOS");
   const [despesasSearchTerm, setDespesasSearchTerm] = useState("");
@@ -452,7 +451,7 @@ export default function CustoObras({ homologation = false }: { homologation?: bo
     search: searchTerm,
     page: pedidosPage,
     pageSize: pedidosPageSize,
-  }, { enabled: !homologation });
+  }, { enabled: activeTab === "pedidos" });
   const pedidosPayload = pedidosResult as unknown as
     | { items?: any[]; total?: number; totalPages?: number }
     | any[]
@@ -475,6 +474,7 @@ export default function CustoObras({ homologation = false }: { homologation?: bo
   const despesasTotal = despesasResult?.total ?? 0;
   const despesasTotalPages = despesasResult?.totalPages ?? 1;
   const { data: ultimaAtualizacao } = trpc.crti.ultimaAtualizacaoObras.useQuery(undefined, { enabled: !homologation });
+  const coletaObras = pedidosResult && "coletadoEm" in pedidosResult ? pedidosResult.coletadoEm : null;
   const coletaFinanceira = despesasResult && "coletadoEm" in despesasResult ? despesasResult.coletadoEm : null;
   const modalPedidoId = Number(modalPedido?.id || 0);
   const { data: modalData, isLoading: isLoadingModal } = trpc.pedidosObras.modal.useQuery(
@@ -526,6 +526,7 @@ export default function CustoObras({ homologation = false }: { homologation?: bo
     if (modalPedidoId) {
       void utils.pedidosObras.modal.invalidate({ pedidoObraId: modalPedidoId });
       void utils.pedidosObras.despesasDisponiveis.invalidate();
+      void utils.despesasTabelaGeral.list.invalidate();
       void utils.pedidosObras.list.invalidate();
     }
   };
@@ -621,6 +622,7 @@ export default function CustoObras({ homologation = false }: { homologation?: bo
       );
       refetch();
       void utils.pedidosObras.list.invalidate();
+      void utils.despesasTabelaGeral.list.invalidate();
       void utils.pedidosObras.modal.invalidate();
       void utils.pedidosObras.despesasDisponiveis.invalidate();
     },
@@ -825,6 +827,7 @@ export default function CustoObras({ homologation = false }: { homologation?: bo
   };
 
   const openPedidoModal = (pedido: any) => {
+    if (homologation) return;
     setSelectedPedido(pedido);
     setReceitaGroupOpen(false);
     setCustosGroupOpen(false);
@@ -1620,7 +1623,6 @@ export default function CustoObras({ homologation = false }: { homologation?: bo
           type="button"
           className={activeTab === "pedidos" ? "active" : ""}
           onClick={() => setActiveTab("pedidos")}
-          disabled={homologation}
         >
           PEDIDOS OBRAS
         </button>
@@ -1670,8 +1672,8 @@ export default function CustoObras({ homologation = false }: { homologation?: bo
               className="desktop-search"
             />
 
-            <button className="desktop-refresh" onClick={() => sincronizarCustos()} disabled={isSyncing}>
-              <RefreshCw size={13} /> {isSyncing ? "Sincronizando..." : "Atualizar CRTI"}
+            <button className="desktop-refresh" onClick={() => homologation ? void refetch() : sincronizarCustos()} disabled={isSyncing}>
+              <RefreshCw size={13} /> {homologation ? "Recarregar tabela" : isSyncing ? "Sincronizando..." : "Atualizar CRTI"}
             </button>
           </section>
 
@@ -1753,7 +1755,7 @@ export default function CustoObras({ homologation = false }: { homologation?: bo
             />
             <div className="desktop-statusbar">
               <span>
-                {visiblePedidos.length} pedido(s) nesta pagina | Ultima atualizacao: {formatDateTime(ultimaAtualizacao)}
+                {visiblePedidos.length} pedido(s) nesta pagina | Ultima atualizacao: {formatDateTime(homologation ? coletaObras : ultimaAtualizacao)}
               </span>
               <strong>Usuario: {user?.name ?? "admfull"}</strong>
             </div>
@@ -1793,8 +1795,7 @@ export default function CustoObras({ homologation = false }: { homologation?: bo
               className={`desktop-filter-flag ${somentePagarNaoVinculados ? "active" : ""}`}
               onClick={() => setSomentePagarNaoVinculados((current) => !current)}
               type="button"
-              disabled={homologation}
-              title={homologation ? "Vínculos disponíveis no sistema local" : "Filtrar contas a pagar sem vinculo"}
+              title="Filtrar contas a pagar sem vínculo"
             >
               <Flag size={13} /> Filtrar sem Vinculo
             </button>
@@ -1802,7 +1803,7 @@ export default function CustoObras({ homologation = false }: { homologation?: bo
             <button
               className="desktop-refresh"
               onClick={() => vincularSaidasAutomaticas.mutate()}
-              disabled={homologation || vincularSaidasAutomaticas.isPending}
+              disabled={vincularSaidasAutomaticas.isPending}
             >
               <Link2 size={13} /> {vincularSaidasAutomaticas.isPending ? "Vinculando..." : "Vinculo automatico"}
             </button>
@@ -1856,9 +1857,7 @@ export default function CustoObras({ homologation = false }: { homologation?: bo
                     <th className="sortable-column" onClick={() => toggleDespesasSort("observacoesAprovacao")}>
                       Observacoes (Aprovacao)<span className="table-sort-indicator">{despesasSortIndicator("observacoesAprovacao")}</span>
                     </th>
-                    <th className={homologation ? undefined : "sortable-column"}
-                      title={homologation ? "Vínculos disponíveis no sistema local" : undefined}
-                      onClick={homologation ? undefined : () => toggleDespesasSort("vinculado")}>
+                    <th className="sortable-column" onClick={() => toggleDespesasSort("vinculado")}>
                       Vinculado<span className="table-sort-indicator">{despesasSortIndicator("vinculado")}</span>
                     </th>
                   </tr>

@@ -1,4 +1,3 @@
-import { TRPCError } from "@trpc/server";
 import { getHomologationPool } from "./commercial-homologation";
 
 type Filters = {
@@ -27,7 +26,7 @@ type Expense = {
   complemento: string | null;
   observacoesAprovacao: string | null;
   situacao: string;
-  vinculado: null;
+  vinculado: string | null;
 };
 
 const table = "crti_homologacao.financeiro";
@@ -44,7 +43,7 @@ const projection = `
   dados->>'complemento' AS complemento,
   dados->>'observacoesAprovacao' AS "observacoesAprovacao",
   dados->>'situacao' AS situacao,
-  NULL::text AS vinculado`;
+  (SELECT 'VO' || v.pedido FROM crti_homologacao.obras_vinculos v WHERE v.id_origem = financeiro.id_origem) AS vinculado`;
 
 const sortColumns = {
   id: "id_origem::numeric",
@@ -58,16 +57,14 @@ const sortColumns = {
   valorTotalDocumento: "(dados->>'valorTotalDocumento')::numeric",
   complemento: "complemento",
   observacoesAprovacao: '"observacoesAprovacao"',
+  vinculado: "vinculado",
 };
 
 function financeFilters(filters?: Filters) {
-  if (filters?.somenteNaoVinculados) {
-    throw new TRPCError({
-      code: "PRECONDITION_FAILED",
-      message: "O filtro depende dos vínculos de obra do sistema local.",
-    });
-  }
   const where: string[] = [];
+  if (filters?.somenteNaoVinculados) {
+    where.push("NOT EXISTS (SELECT 1 FROM crti_homologacao.obras_vinculos v WHERE v.id_origem = financeiro.id_origem)");
+  }
   const params: string[] = [];
   const tipo = filters?.tipoConta?.trim().toUpperCase();
   if (tipo && tipo !== "TODOS") {

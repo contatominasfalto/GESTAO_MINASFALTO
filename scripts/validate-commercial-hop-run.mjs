@@ -4,9 +4,17 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import pg from "pg";
 
-const statuses = ["APROVADO", "CONCLUIDO", "CANCELADO", "AGUARDANDO_APROVACAO"];
+const obras = process.argv.includes("--obras");
+const statuses = obras
+  ? ["APROVADO", "CONCLUIDO", "CANCELADO"]
+  : ["APROVADO", "CONCLUIDO", "CANCELADO", "AGUARDANDO_APROVACAO"];
 const source = resolve("hop/comercial");
 const env = process.env;
+const obrasType = Number(env.CRTI_OBRAS_TIPO_ID ?? 4);
+if (obras && (!Number.isSafeInteger(obrasType) || obrasType <= 2)) {
+  throw new Error("Configure CRTI_OBRAS_TIPO_ID com o ID do tipo MATERIAL OBRAS PRÓPRIAS no CRTI.");
+}
+const orderTypes = obras ? [obrasType] : [1, 2];
 const base = new URL(env.CRTI_API_BASE_URL ?? "");
 if (base.protocol !== "https:" && !(base.protocol === "http:" && base.hostname === "127.0.0.1")) {
   throw new Error("Use HTTPS na URL do CRTI.");
@@ -14,11 +22,12 @@ if (base.protocol !== "https:" && !(base.protocol === "http:" && base.hostname =
 if (!env.CRTI_API_KEY) throw new Error("Configure CRTI_API_KEY.");
 const { CRTI_API_KEY: key, ...hopEnv } = env;
 const apply = process.argv.includes("--apply");
-const saidasInicio = env.CRTI_SAIDAS_DATA_INICIO;
+const dryRun = obras && process.argv.includes("--dry-run");
+const saidasInicio = obras ? undefined : env.CRTI_SAIDAS_DATA_INICIO;
 const quantityField = env.CRTI_SAIDA_SC_QUANTIDADE_CAMPO;
 const valueField = env.CRTI_SAIDA_VALOR_LIQUIDO_CAMPO;
 const quantityFromPrice = !quantityField;
-const includeSaidas = Boolean(saidasInicio || quantityField || valueField || apply);
+const includeSaidas = Boolean(saidasInicio || quantityField || valueField || apply || dryRun);
 const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Sao_Paulo" }).format(new Date());
 function isCollectionDate(value) {
   return typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) &&
@@ -28,7 +37,7 @@ if (includeSaidas && ((saidasInicio !== undefined && !isCollectionDate(saidasIni
     ![quantityField ?? "valorTotal", valueField].every(field => /^[A-Za-z][A-Za-z0-9_]*$/.test(field ?? "")))) {
   throw new Error("Confira a data inicial e o campo CRTI de valor líquido.");
 }
-if (apply && !env.HOP_HOMOLOG_POSTGRES_URL) throw new Error("Configure HOP_HOMOLOG_POSTGRES_URL.");
+if ((apply || dryRun) && !env.HOP_HOMOLOG_POSTGRES_URL) throw new Error("Configure HOP_HOMOLOG_POSTGRES_URL.");
 
 async function beginWrite() {
   if (!env.COMMERCIAL_HOP_JOB_ID) return;
@@ -148,13 +157,14 @@ async function collectSaidasWithRecovery(start, end) {
   }
 }
 
-async function collectSaidas(dataInicio) {
+async function collectSaidas(dataInicio, orderIds) {
   const saidas = new Map();
   const history = dataInicio < today ? await collectSaidasWithRecovery(dataInicio, previousDay(today)) : [];
   const rows = history.concat(await collectSaidasWithRecovery(today, today));
   for (const row of rows) {
+      if (obras && !orderIds.has(String(row.pedido))) continue;
       const unidade = row.material?.abrevUnidadeMedida;
-      if (![1, 2].includes(Number(row.tipoPedidoVenda?.id)) || !["SC", "TN"].includes(unidade)) continue;
+      if (!obras && (!orderTypes.includes(Number(row.tipoPedidoVenda?.id)) || !["SC", "TN"].includes(unidade))) continue;
       const id_ped = String(row.pedido);
       const id_material = String(row.material?.id);
       const ticket = String(row.numeroTicket ?? "").trim();
@@ -178,9 +188,9 @@ async function collectSaidas(dataInicio) {
           saidas.has(id_saida)) {
         throw new Error("A saída tem campo obrigatório ausente, inválido ou chave repetida.");
       }
-      const quantidade = decimal(quantity) && (unidade !== "SC" || Number.isSafeInteger(Number(quantity)))
+      const quantidade = !obras && decimal(quantity) && (unidade !== "SC" || Number.isSafeInteger(Number(quantity)))
         ? Number(quantity) : null;
-      if (quantidade === null) console.warn(`Quantidade a conferir: pedido ${id_ped}, ticket ${ticket}, unidade ${unidade}.`);
+      if (!obras && quantidade === null) console.warn(`Quantidade a conferir: pedido ${id_ped}, ticket ${ticket}, unidade ${unidade}.`);
       saidas.set(id_saida, { id_saida, id_ped, id_material, unidade, quantidade, valor_liquido: Number(value) });
   }
   return [...saidas.values()];
@@ -190,6 +200,17 @@ try {
   const collectedAt = new Date().toISOString();
   await cp(source, project, { recursive: true });
   await mkdir(output);
+  if (obras) {
+    const prepare = join(project, "01_PrepararPaginasPedidos.hpl");
+    const detail = join(project, "02_ConsultarPaginaPedidos.hpl");
+    const grid = /<data>\s*<line>\s*<item>1<\/item>\s*<\/line>\s*<line>\s*<item>2<\/item>\s*<\/line>\s*<\/data>/;
+    const filter = "@.tipoPedidoVenda.id == 1 || @.tipoPedidoVenda.id == 2";
+    const template = await readFile(prepare, "utf8");
+    const detailTemplate = await readFile(detail, "utf8");
+    if (!grid.test(template) || !detailTemplate.includes(filter)) throw new Error("Modelos de pedidos Hop incompatíveis.");
+    await writeFile(prepare, template.replace(grid, `<data><line><item>${obrasType}</item></line></data>`));
+    await writeFile(detail, detailTemplate.replaceAll(filter, `@.tipoPedidoVenda.id == ${obrasType}`));
+  }
   const connectionFile = join(project, "metadata/rest-connection/CRTI.json");
   const connection = JSON.parse(await readFile(connectionFile, "utf8"));
   connection.base_url = base.href.replace(/\/$/, "");
@@ -203,13 +224,13 @@ try {
   for (const line of text.trim().split("\n")) {
     const { status, tipo, total } = JSON.parse(line);
     const key = `${status}:${tipo}`;
-    if (!statuses.includes(status) || ![1, 2].includes(tipo) ||
+    if (!statuses.includes(status) || !orderTypes.includes(tipo) ||
         !Number.isSafeInteger(total) || total < 0 || expected.has(key)) {
       throw new Error("Plano de coleta de pedidos inválido.");
     }
     expected.set(key, total);
   }
-  if (expected.size !== statuses.length * 2) throw new Error("Plano de coleta incompleto.");
+  if (expected.size !== statuses.length * orderTypes.length) throw new Error("Plano de coleta incompleto.");
 
   const file = join(output, "comercial_pedidos.ndjson");
   const exported = await readFile(file, "utf8").catch(error => {
@@ -228,6 +249,10 @@ try {
         !Number.isFinite(row.qtde_ped) || row.qtde_ped < 0 || !row.unidade?.trim() || items.has(item) ||
         (orderGroups.has(id) && orderGroups.get(id) !== key)) {
       throw new Error("A coleta contém item inválido, duplicado ou com situação divergente.");
+    }
+    if (obras && String(row.descricao_tipo_pedido ?? "").normalize("NFD")
+      .replace(/\p{M}/gu, "").trim().replace(/\s+/g, " ").toUpperCase() !== "MATERIAL OBRAS PROPRIAS") {
+      throw new Error("O tipo retornado pelo CRTI não corresponde a MATERIAL OBRAS PRÓPRIAS.");
     }
     items.add(item);
     orderGroups.set(id, key);
@@ -255,22 +280,22 @@ try {
     const dataInicio = saidasInicio ?? firstOrderDate;
     console.log(JSON.stringify({ saidasDe: dataInicio, saidasAte: today }));
     const outputsStartedAt = performance.now();
-    const saidas = await collectSaidas(dataInicio);
+    const saidas = await collectSaidas(dataInicio, orderGroups);
     console.log(JSON.stringify({
-      saidas: saidas.length, quantidadesAConferir: saidas.filter(row => row.quantidade === null).length,
+      saidas: saidas.length, quantidadesAConferir: obras ? 0 : saidas.filter(row => row.quantidade === null).length,
       tempoSaidasMs: Math.round(performance.now() - outputsStartedAt),
     }));
-    if (apply) {
+    if (apply || dryRun) {
       const ordersPath = join(output, "pedidos.json");
       const saidasPath = join(output, "saidas.json");
       await writeFile(ordersPath, JSON.stringify(rows));
       await writeFile(saidasPath, JSON.stringify(saidas));
-      await beginWrite();
+      if (!obras) await beginWrite();
       const importStartedAt = performance.now();
       await execute(process.execPath, [
-        "scripts/import-hop-commercial.mjs", "--file", ordersPath, "--expected-count", String(rows.length),
+        obras ? "scripts/import-hop-obras.mjs" : "scripts/import-hop-commercial.mjs", "--file", ordersPath, "--expected-count", String(rows.length),
         "--saidas-file", saidasPath, "--expected-saidas", String(saidas.length),
-        "--collected-at", collectedAt, "--apply",
+        "--collected-at", collectedAt, ...(apply ? ["--apply"] : []),
       ]);
       console.log(JSON.stringify({ tempoGravacaoMs: Math.round(performance.now() - importStartedAt) }));
     }

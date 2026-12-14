@@ -1,6 +1,7 @@
 import { COMMERCIAL_SORT_COLUMNS } from "../shared/commercial-orders";
 import { pageHomologationOrders } from "./commercial-homologation";
 import { exportHomologationExpenses, listHomologationExpenses } from "./finance-homologation";
+import { linkHomologationWorks, listHomologationWorks } from "./obras-homologation";
 import { createCommercialActivity, deleteCommercialActivity, listCommercialActivities, updateCommercialActivity } from "./commercial-activities";
 import { createCommercialOrder, deleteCommercialOrder, getCommercialOrder, listCommercialOrderEvents, registerCommercialContact, updateCommercialOrder } from "./commercial-order-operations";
 import { licitacaoItensSchema } from "../shared/licitacao-itens";
@@ -957,7 +958,8 @@ export const appRouter = router({
           })
           .optional()
       )
-      .query(({ input }) => db.listPedidosObras(input)),
+      .query(async ({ input }) => isCommercialHomologation()
+        ? listHomologationWorks(input) : { ...await db.listPedidosObras(input), coletadoEm: null }),
 
     updateObservacoes: protectedProcedure
       .input(
@@ -1084,7 +1086,8 @@ export const appRouter = router({
       ),
 
     vincularSaidasAutomaticas: protectedProcedure.mutation(({ ctx }) =>
-      db.vincularSaidasAutomaticasObras(ctx.user?.name || "Sistema")
+      isCommercialHomologation() ? linkHomologationWorks(ctx.user?.name || "Sistema")
+        : db.vincularSaidasAutomaticasObras(ctx.user?.name || "Sistema")
     ),
   }),
 

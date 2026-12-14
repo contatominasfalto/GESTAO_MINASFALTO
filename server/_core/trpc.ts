@@ -74,6 +74,7 @@ const requireEffectivePermission = t.middleware(async (opts) => {
     "pedidos.create", "pedidos.update", "pedidos.delete",
     "pedidos.atividades.list", "pedidos.atividades.create", "pedidos.atividades.update", "pedidos.atividades.delete",
     "despesasTabelaGeral.list", "despesasTabelaGeral.exportExcel",
+    "pedidosObras.list", "pedidosObras.vincularSaidasAutomaticas",
     "contatos.listByPedido", "contatos.create", "historico.listByPedido",
     "crti.ultimaAtualizacao", "crti.estadoSincronizacaoHop", "crti.solicitarSincronizacaoHop", "crti.cancelarSincronizacaoHop",
     "userManagement.list", "userManagement.create", "userManagement.update",
