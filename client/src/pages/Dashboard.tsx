@@ -482,7 +482,7 @@ export default function Dashboard() {
             <DialogTitle>▣ CADASTRO DE PEDIDO</DialogTitle>
             <DialogDescription>Novo Pedido</DialogDescription>
           </DialogHeader>
-          <PedidoForm onSuccess={() => { setIsNewPedidoOpen(false); refetch(); }} />
+          <PedidoForm homologation={homologation} onSuccess={() => { setIsNewPedidoOpen(false); refetch(); }} />
         </DialogContent>
       </Dialog>
 
@@ -497,7 +497,7 @@ export default function Dashboard() {
             <DialogDescription>Editar Pedido</DialogDescription>
           </DialogHeader>
           {selectedPedido && (
-            <PedidoForm pedido={selectedPedido} onSuccess={() => { setIsEditPedidoOpen(false); refetch(); }} />
+            <PedidoForm homologation={homologation} pedido={selectedPedido} onSuccess={() => { setIsEditPedidoOpen(false); refetch(); }} />
           )}
         </DialogContent>
       </Dialog>

@@ -3,11 +3,12 @@ import { trpc } from "@/lib/trpc";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { toast } from "sonner";
 
 interface PedidoFormProps {
   pedido?: any;
+  homologation?: boolean;
   onSuccess?: () => void;
 }
 
@@ -22,7 +23,8 @@ const normalizeStatus = (value: unknown) => {
   return "PENDENTE";
 };
 
-export default function PedidoForm({ pedido, onSuccess }: PedidoFormProps) {
+export default function PedidoForm({ pedido, homologation, onSuccess }: PedidoFormProps) {
+  const fieldId = useId();
   const imported = pedido?.importado === true;
   const [formData, setFormData] = useState({
     dataPedido: "",
@@ -119,55 +121,63 @@ export default function PedidoForm({ pedido, onSuccess }: PedidoFormProps) {
   };
 
   const pending = isCreating || isUpdating;
+  const displayedValue = (value: number | string | null | undefined, decimals = 0, currency = false) => {
+    if (value == null) return "—";
+    return new Intl.NumberFormat("pt-BR", currency ? { style: "currency", currency: "BRL" } : {
+      minimumFractionDigits: decimals,
+      maximumFractionDigits: decimals,
+    }).format(Number(value));
+  };
 
   return (
     <form onSubmit={handleSubmit} className="desktop-form pedido-form">
       <div className="form-grid">
-        <label>{labels.pedido} *</label>
-        <Input name="pedido" value={formData.pedido} onChange={handleChange} disabled={Boolean(pedido)} />
-        <label>{labels.dataPedido}</label>
-        <Input readOnly={imported} name="dataPedido" value={formData.dataPedido} onChange={handleChange} />
+        <label htmlFor={`${fieldId}-pedido`}>{labels.pedido} *</label>
+        <Input id={`${fieldId}-pedido`} name="pedido" value={formData.pedido} onChange={handleChange} disabled={Boolean(pedido)} />
+        <label htmlFor={`${fieldId}-dataPedido`}>{labels.dataPedido}</label>
+        <Input readOnly={imported} id={`${fieldId}-dataPedido`} name="dataPedido" value={formData.dataPedido} onChange={handleChange} />
 
-        <label>{labels.cliente} *</label>
-        <Input readOnly={imported} name="cliente" value={formData.cliente} onChange={handleChange} className="span-3" />
+        <label htmlFor={`${fieldId}-cliente`}>{labels.cliente} *</label>
+        <Input readOnly={imported} id={`${fieldId}-cliente`} name="cliente" value={formData.cliente} onChange={handleChange} className="span-3" />
 
-        <label>Situação</label>
-        <Input readOnly={imported} name="situacao" value={formData.situacao} onChange={handleChange} />
-        <label>{labels.prioridade}</label>
-        <Select value={formData.prioridade} onValueChange={(value) => setSelect("prioridade", value)}>
-          <SelectTrigger><SelectValue /></SelectTrigger>
-          <SelectContent>
-            <SelectItem value="NORMAL">NORMAL</SelectItem>
-            <SelectItem value="PRIORIDADE">PRIORIDADE</SelectItem>
-          </SelectContent>
-        </Select>
-
-        <label>{labels.qtde}</label>
-        <Input readOnly={imported} name="qtde" value={formData.qtde} onChange={handleChange} />
-        <label>Valor unit. (R$)</label>
-        <Input readOnly={imported} name="valorUnit" value={formData.valorUnit} onChange={handleChange} />
-
-        <label>{labels.totalPedido}</label>
-        <Input readOnly={imported} name="totalPedido" value={formData.totalPedido} onChange={handleChange} />
-        <label>{labels.saldo}</label>
-        <Input readOnly={imported} name="saldo" value={formData.saldo} onChange={handleChange} />
-
-        <label>{labels.qtdeGranel}</label>
-        <Input readOnly={imported} name="qtdeGranel" value={formData.qtdeGranel} onChange={handleChange} />
-        <label>{labels.qtdeTapFacil}</label>
-        <Input readOnly={imported} name="qtdeTapFacil" value={formData.qtdeTapFacil} onChange={handleChange} />
-
-        <label>{labels.status}</label>
-        {imported ? <Input readOnly value={pedido.status ?? ""} /> : <Select value={formData.status} onValueChange={(value) => setSelect("status", value)}>
-          <SelectTrigger><SelectValue /></SelectTrigger>
+        <label htmlFor={`${fieldId}-status`}>{labels.status}</label>
+        {imported ? <Input id={`${fieldId}-status`} readOnly value={pedido.status ?? ""} /> : <Select value={formData.status} onValueChange={(value) => setSelect("status", value)}>
+          <SelectTrigger id={`${fieldId}-status`}><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="PENDENTE">PENDENTE</SelectItem>
             <SelectItem value={STATUS_SAIDA_OK}>{STATUS_SAIDA_OK}</SelectItem>
             <SelectItem value="CANCELADO">CANCELADO</SelectItem>
           </SelectContent>
         </Select>}
-        <label>{labels.dataEntrega}</label>
-        <Input name="dataEntrega" value={formData.dataEntrega} onChange={handleChange} />
+        <label htmlFor={`${fieldId}-prioridade`}>{labels.prioridade}</label>
+        <Select value={formData.prioridade} onValueChange={(value) => setSelect("prioridade", value)}>
+          <SelectTrigger id={`${fieldId}-prioridade`}><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="NORMAL">NORMAL</SelectItem>
+            <SelectItem value="PRIORIDADE">PRIORIDADE</SelectItem>
+          </SelectContent>
+        </Select>
+
+        <label htmlFor={`${fieldId}-qtde`}>{labels.qtde}</label>
+        <Input readOnly={imported} id={`${fieldId}-qtde`} name="qtde" value={imported ? displayedValue(pedido.qtde) : formData.qtde} onChange={handleChange} />
+        <label htmlFor={`${fieldId}-qtdeTapFacil`}>{labels.qtdeTapFacil}</label>
+        <Input readOnly={imported} id={`${fieldId}-qtdeTapFacil`} name="qtdeTapFacil" value={imported ? displayedValue(pedido.qtdeTapFacil) : formData.qtdeTapFacil} onChange={handleChange} />
+
+        <label htmlFor={`${fieldId}-qtdeGranel`}>{labels.qtdeGranel}</label>
+        <Input readOnly={imported} id={`${fieldId}-qtdeGranel`} name="qtdeGranel" value={imported ? displayedValue(pedido.qtdeGranel, 3) : formData.qtdeGranel} onChange={handleChange} />
+        {homologation && <>
+          <label htmlFor={`${fieldId}-saldoTapFacil`}>{labels.saldoTapFacil}</label>
+          <Input id={`${fieldId}-saldoTapFacil`} name="saldoTapFacil" readOnly value={pedido?.saldoTapFacil == null ? "A conferir" : displayedValue(pedido.saldoTapFacil)} />
+          <label htmlFor={`${fieldId}-saldoGranel`}>{labels.saldoGranel}</label>
+          <Input id={`${fieldId}-saldoGranel`} name="saldoGranel" readOnly value={pedido?.saldoGranel == null ? "A conferir" : displayedValue(pedido.saldoGranel, 3)} />
+        </>}
+
+        <label htmlFor={`${fieldId}-totalPedido`}>{labels.totalPedido}</label>
+        <Input readOnly={imported} id={`${fieldId}-totalPedido`} name="totalPedido" value={imported ? displayedValue(pedido.totalPedido, 2, true) : formData.totalPedido} onChange={handleChange} />
+        <label htmlFor={`${fieldId}-saldo`}>{labels.saldo}</label>
+        <Input readOnly={imported} id={`${fieldId}-saldo`} name="saldo" value={imported ? displayedValue(pedido.saldo, 2, true) : formData.saldo} onChange={handleChange} />
+        <label htmlFor={`${fieldId}-dataEntrega`}>{labels.dataEntrega}</label>
+        <Input id={`${fieldId}-dataEntrega`} name="dataEntrega" value={formData.dataEntrega} onChange={handleChange} />
 
         <label className="textarea-label">Observações</label>
         <Textarea name="observacoes" value={formData.observacoes} onChange={handleChange} className="span-3 desktop-textarea" />
