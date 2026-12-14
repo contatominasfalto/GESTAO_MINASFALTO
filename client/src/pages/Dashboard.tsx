@@ -136,7 +136,11 @@ export default function Dashboard() {
   };
 
   const currentPedido = visiblePedidos.find(pedido => pedido.id === selectedPedido?.id) ?? visiblePedidos[0] ?? null;
-  const activities = trpc.pedidos.atividades.list.useQuery(undefined, { enabled: isActivitiesOpen });
+  const canReadActivities = permissions.can("comercial", "read");
+  const canCreateActivity = permissions.can("comercial", "create");
+  const canEditActivity = permissions.can("comercial", "update");
+  const canDeleteActivity = permissions.can("comercial", "delete");
+  const activities = trpc.pedidos.atividades.list.useQuery(undefined, { enabled: isActivitiesOpen && canReadActivities });
   const createActivity = trpc.pedidos.atividades.create.useMutation({
     onSuccess: () => {
       toast.success("Atividade registrada.");
@@ -182,13 +186,13 @@ export default function Dashboard() {
     if (column) toggleSort(column);
   };
 
-  const pendentes = visiblePedidos.filter(pedido => "pendente" in pedido && pedido.pendente);
-  const missingSacos = pendentes.filter(pedido => !("saldoTapFacil" in pedido) || pedido.saldoTapFacil == null).length;
-  const missingToneladas = pendentes.filter(pedido => !("saldoGranel" in pedido) || pedido.saldoGranel == null).length;
-  const pendingTotals = pendentes.reduce((total, pedido) => ({
-    sacos: total.sacos + ("saldoTapFacil" in pedido ? numberValue(pedido.saldoTapFacil) : 0),
-    toneladas: total.toneladas + ("saldoGranel" in pedido ? numberValue(pedido.saldoGranel) : 0),
-  }), { sacos: 0, toneladas: 0 });
+  const visibleBalances = visiblePedidos.reduce((total, pedido) => {
+    if ("saldoTapFacil" in pedido && pedido.saldoTapFacil != null) total.sacos += numberValue(pedido.saldoTapFacil);
+    else total.missingSacos++;
+    if ("saldoGranel" in pedido && pedido.saldoGranel != null) total.toneladas += numberValue(pedido.saldoGranel);
+    else total.missingToneladas++;
+    return total;
+  }, { sacos: 0, toneladas: 0, missingSacos: 0, missingToneladas: 0 });
 
   const totals = useMemo(() => {
     const subtotal = visiblePedidos.reduce(
@@ -281,7 +285,7 @@ export default function Dashboard() {
           <h1>TAP FACIL 25 KG E A GRANEL</h1>
         </div>
         <div className="desktop-titlebar-actions">
-          <button type="button" className="desktop-activities-button" onClick={openActivities} disabled={homologation}>
+          <button type="button" className="desktop-activities-button" onClick={openActivities} disabled={!canReadActivities}>
             <ListTodo size={14} /> Lista de Atividades
           </button>
           <button
@@ -450,9 +454,9 @@ export default function Dashboard() {
 
       <footer className="desktop-footer">
         {homologation ? <div className="desktop-subtotals">
-          <strong>SUBTOTAL PENDENTE DESTA PÁGINA:</strong>
-          <span>Tap Fácil (sacos): <b>{formatDecimal(pendingTotals.sacos)}</b>{missingSacos > 0 && ` (${missingSacos} a conferir)`}</span>
-          <span>A Granel (t): <b>{formatDecimal(pendingTotals.toneladas, 3)}</b>{missingToneladas > 0 && ` (${missingToneladas} a conferir)`}</span>
+          <strong>SUBTOTAL DOS SALDOS DESTA PÁGINA:</strong>
+          <span>Tap Fácil (sacos): <b>{formatDecimal(visibleBalances.sacos)}</b>{visibleBalances.missingSacos > 0 && ` (${visibleBalances.missingSacos} a conferir)`}</span>
+          <span>A Granel (t): <b>{formatDecimal(visibleBalances.toneladas, 3)}</b>{visibleBalances.missingToneladas > 0 && ` (${visibleBalances.missingToneladas} a conferir)`}</span>
         </div> : <div className="desktop-subtotals">
           <strong>SUBTOTAL DESTA PÁGINA:</strong>
           <span>Tap Fácil (sacos): <b>{formatDecimal(totals.tapFacil)}</b></span>
@@ -552,7 +556,7 @@ export default function Dashboard() {
             <DialogDescription>Controle geral das atividades do setor Comercial</DialogDescription>
           </DialogHeader>
 
-          <section className="activities-editor">
+          {(activityDraft.id ? canEditActivity : canCreateActivity) && <section className="activities-editor">
             <label>
               <span>Atividade</span>
               <textarea
@@ -572,7 +576,7 @@ export default function Dashboard() {
                 <Save size={13} /> {activityDraft.id ? "Salvar edição" : "Salvar"}
               </button>
             </div>
-          </section>
+          </section>}
 
           <div className="activities-table-wrap">
             <table className="activities-table">
@@ -580,18 +584,20 @@ export default function Dashboard() {
               <tbody>
                 {activities.isLoading ? (
                   <tr><td colSpan={4} className="desktop-empty">Carregando atividades...</td></tr>
+                ) : activities.isError ? (
+                  <tr><td colSpan={4} className="desktop-empty" role="alert">Erro ao carregar atividades. {activities.error.message}</td></tr>
                 ) : (activities.data || []).length === 0 ? (
                   <tr><td colSpan={4} className="desktop-empty">Nenhuma atividade comercial registrada.</td></tr>
-                ) : (activities.data || []).map((atividade: any) => (
+                ) : activities.data?.map(atividade => (
                   <tr key={atividade.id} className={activityDraft.id === atividade.id ? "is-editing" : ""}>
                     <td>{formatActivityDate(atividade.criadoEm)}</td>
                     <td>{atividade.descricao}</td>
                     <td>{atividade.criadoPor || "Sistema"}</td>
                     <td className="actions">
-                      <button type="button" className="mini-icon-button" title="Editar atividade" onClick={() => setActivityDraft({ id: atividade.id, descricao: atividade.descricao || "" })}>
+                      <button type="button" className="mini-icon-button" disabled={!canEditActivity} title="Editar atividade" onClick={() => setActivityDraft({ id: atividade.id, descricao: atividade.descricao || "" })}>
                         <Edit2 size={13} />
                       </button>
-                      <button type="button" className="mini-icon-button danger" title="Excluir atividade" onClick={() => setDeleteActivityTarget(atividade)}>
+                      <button type="button" className="mini-icon-button danger" disabled={!canDeleteActivity} title="Excluir atividade" onClick={() => setDeleteActivityTarget(atividade)}>
                         <Trash2 size={13} />
                       </button>
                     </td>

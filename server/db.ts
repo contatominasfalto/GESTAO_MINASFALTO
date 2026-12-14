@@ -618,7 +618,7 @@ export async function getUserByUsername(username: string) {
   return result[0];
 }
 
-export async function listPedidoAtividades() {
+export async function listPedidoAtividades(): Promise<(typeof pedidoAtividades.$inferSelect)[]> {
   const db = await getDb();
   if (!db) {
     if (!shouldUseDemoData()) return [];

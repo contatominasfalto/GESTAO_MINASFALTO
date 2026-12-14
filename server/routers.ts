@@ -1,5 +1,6 @@
 import { COMMERCIAL_SORT_COLUMNS } from "../shared/commercial-orders";
 import { pageHomologationOrders } from "./commercial-homologation";
+import { createCommercialActivity, deleteCommercialActivity, listCommercialActivities, updateCommercialActivity } from "./commercial-activities";
 import { createCommercialOrder, deleteCommercialOrder, getCommercialOrder, listCommercialOrderEvents, registerCommercialContact, updateCommercialOrder } from "./commercial-order-operations";
 import { licitacaoItensSchema } from "../shared/licitacao-itens";
 import { COOKIE_NAME } from "@shared/const";
@@ -837,12 +838,14 @@ export const appRouter = router({
       }),
 
     atividades: router({
-      list: protectedProcedure.query(() => db.listPedidoAtividades()),
+      list: protectedProcedure.query(() =>
+        isCommercialHomologation() ? listCommercialActivities() : db.listPedidoAtividades()
+      ),
 
       create: protectedProcedure
         .input(z.object({ descricao: pedidoAtividadeDescricaoSchema }))
         .mutation(({ input, ctx }) =>
-          db.createPedidoAtividade({
+          (isCommercialHomologation() ? createCommercialActivity : db.createPedidoAtividade)({
             ...input,
             criadoPor: ctx.user?.name || "Sistema",
           })
@@ -855,11 +858,15 @@ export const appRouter = router({
             descricao: pedidoAtividadeDescricaoSchema,
           })
         )
-        .mutation(({ input }) => db.updatePedidoAtividade(input)),
+        .mutation(({ input }) =>
+          isCommercialHomologation() ? updateCommercialActivity(input) : db.updatePedidoAtividade(input)
+        ),
 
       delete: protectedProcedure
         .input(z.object({ id: z.number().int().positive() }))
-        .mutation(({ input }) => db.deletePedidoAtividade(input.id)),
+        .mutation(({ input }) =>
+          isCommercialHomologation() ? deleteCommercialActivity(input.id) : db.deletePedidoAtividade(input.id)
+        ),
     }),
   }),
 
