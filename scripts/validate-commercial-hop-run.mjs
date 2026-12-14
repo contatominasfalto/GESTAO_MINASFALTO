@@ -91,7 +91,15 @@ async function collectSaidasPeriod(dataInicio, dataFim) {
 
   async function runPages(firstPage, pageCount) {
     const lines = Array.from({ length: pageCount }, (_, index) => `<line><item>${firstPage + index}</item></line>`);
-    await writeFile(pipelinePath, template.replace(gridData, `<data>${lines.join("")}</data>`));
+    let pipelineXml = template.replace(gridData, `<data>${lines.join("")}</data>`);
+    if (obras) {
+      const route = "/api/v1/bi/vendas/saida_material/analitico";
+      if (!pipelineXml.includes(`<url>${route}</url>`)) throw new Error("Rota das saídas não encontrada.");
+      pipelineXml = pipelineXml.replace(`<url>${route}</url>`, `<url>${route}?tipo_pedido_venda=${obrasType}</url>`)
+        .replace("<retryTimes>0</retryTimes>", "<retryTimes>3</retryTimes>")
+        .replace("<retryDelayMs>5000</retryDelayMs>", "<retryDelayMs>30000</retryDelayMs>");
+    }
+    await writeFile(pipelinePath, pipelineXml);
     await run(pipeline, [
       `TAMANHO_PAGINA=${limit}`, `DATA_INICIO=${dataInicio}`, `DATA_FIM=${dataFim}`,
     ], [`CRTI_SAIDA_SC_QUANTIDADE_CAMPO=${quantityField ?? ""}`, `CRTI_SAIDA_VALOR_LIQUIDO_CAMPO=${valueField}`], exportDir);
@@ -135,6 +143,9 @@ async function collectSaidasPeriod(dataInicio, dataFim) {
       return !isCollectionDate(date) || date < dataInicio || date > dataFim;
     })) {
       throw new SaidasPaginationError(`O CRTI devolveu saídas fora do período ${dataInicio} a ${dataFim}.`);
+    }
+    if (obras && rows.some(row => Number(row.tipoPedidoVenda?.id) !== obrasType)) {
+      throw new Error("O CRTI devolveu saídas de outro tipo de pedido.");
     }
     return rows;
   } finally {
