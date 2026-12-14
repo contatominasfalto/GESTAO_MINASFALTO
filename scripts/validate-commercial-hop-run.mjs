@@ -19,10 +19,13 @@ const valueField = env.CRTI_SAIDA_VALOR_LIQUIDO_CAMPO;
 const quantityFromPrice = !quantityField;
 const includeSaidas = Boolean(saidasInicio || quantityField || valueField || apply);
 const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Sao_Paulo" }).format(new Date());
-if (includeSaidas && (!/^\d{4}-\d{2}-\d{2}$/.test(saidasInicio ?? "") ||
-    !Number.isFinite(Date.parse(saidasInicio)) || new Date(saidasInicio).toISOString().slice(0, 10) !== saidasInicio ||
-    saidasInicio > today || ![quantityField ?? "valorTotal", valueField].every(field => /^[A-Za-z][A-Za-z0-9_]*$/.test(field ?? "")))) {
-  throw new Error("Configure a data inicial e o campo CRTI de valor líquido.");
+function isCollectionDate(value) {
+  return typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+    Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value && value <= today;
+}
+if (includeSaidas && ((saidasInicio !== undefined && !isCollectionDate(saidasInicio)) ||
+    ![quantityField ?? "valorTotal", valueField].every(field => /^[A-Za-z][A-Za-z0-9_]*$/.test(field ?? "")))) {
+  throw new Error("Confira a data inicial e o campo CRTI de valor líquido.");
 }
 if (apply && !env.HOP_HOMOLOG_POSTGRES_URL) throw new Error("Configure HOP_HOMOLOG_POSTGRES_URL.");
 
@@ -45,7 +48,7 @@ function run(file, params, variables = []) {
   ]);
 }
 
-async function collectSaidas() {
+async function collectSaidas(dataInicio) {
   const saidas = new Map();
   const pageFile = join(output, "saidas-pagina.json");
   const limit = 500;
@@ -53,7 +56,7 @@ async function collectSaidas() {
   for (let page = 0; total === undefined || page * limit < total; page++) {
     await rm(pageFile, { force: true });
     await run("ConsultarPaginaSaidas.hpl", [
-      `PAGINA=${page}`, `TAMANHO_PAGINA=${limit}`, `DATA_INICIO=${saidasInicio}`, `DATA_FIM=${today}`,
+      `PAGINA=${page}`, `TAMANHO_PAGINA=${limit}`, `DATA_INICIO=${dataInicio}`, `DATA_FIM=${today}`,
     ], [`CRTI_SAIDA_SC_QUANTIDADE_CAMPO=${quantityField ?? ""}`, `CRTI_SAIDA_VALOR_LIQUIDO_CAMPO=${valueField}`]);
     const data = JSON.parse(await readFile(pageFile, "utf8"));
     total ??= data.total;
@@ -147,7 +150,20 @@ try {
   }
   console.log(JSON.stringify({ pedidos: orderGroups.size, itens: items.size, grupos: expected.size }));
   if (includeSaidas) {
-    const saidas = await collectSaidas();
+    let firstOrderDate;
+    if (apply || !saidasInicio) {
+      for (const row of rows) {
+        if (!isCollectionDate(row.data_ped)) throw new Error("Data de pedido inválida para definir a cobertura das saídas.");
+        if (!firstOrderDate || row.data_ped < firstOrderDate) firstOrderDate = row.data_ped;
+      }
+      if (!firstOrderDate) throw new Error("A coleta não retornou pedidos para definir a cobertura das saídas.");
+    }
+    if (apply && saidasInicio && saidasInicio > firstOrderDate) {
+      throw new Error(`O início das saídas é posterior ao pedido mais antigo (${firstOrderDate}). Retire o recorte de validação antes de gravar.`);
+    }
+    const dataInicio = saidasInicio ?? firstOrderDate;
+    console.log(JSON.stringify({ saidasDe: dataInicio, saidasAte: today }));
+    const saidas = await collectSaidas(dataInicio);
     console.log(JSON.stringify({ saidas: saidas.length, quantidadesAConferir: saidas.filter(row => row.quantidade === null).length }));
     if (apply) {
       const ordersPath = join(output, "pedidos.json");
