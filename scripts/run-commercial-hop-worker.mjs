@@ -19,6 +19,7 @@ process.once("SIGTERM", () => { stopping = true; });
 const reportFields = [
   "pedidos", "itens", "saidas", "quantidadesAConferir",
   "itensInseridosOuAlterados", "itensRemovidos", "saidasInseridasOuAlteradas", "saidasRemovidas",
+  "tempoPedidosMs", "tempoSaidasMs", "tempoGravacaoMs",
 ];
 
 function runHop(report) {

@@ -19,6 +19,9 @@ const reportFields = {
   saidasInseridasOuAlteradas: "Saídas incluídas ou alteradas",
   saidasRemovidas: "Saídas retiradas da base importada",
   quantidadesAConferir: "Saídas com quantidade a conferir",
+  tempoPedidosMs: "Tempo de coleta dos pedidos",
+  tempoSaidasMs: "Tempo de coleta das saídas",
+  tempoGravacaoMs: "Tempo de gravação",
 };
 
 function duration(start: Date, end: Date | number) {
@@ -150,7 +153,10 @@ export default function CommercialUpdate({ userId }: { userId: number }) {
                   {Object.entries(reportFields).map(([key, label]) => {
                     const count = selected.relatorio?.[key];
                     return count === undefined ? null : (
-                      <div key={key}><dt>{label}</dt><dd>{count.toLocaleString("pt-BR")}</dd></div>
+                      <div key={key}>
+                        <dt>{label}</dt>
+                        <dd>{key.endsWith("Ms") ? duration(new Date(0), count) : count.toLocaleString("pt-BR")}</dd>
+                      </div>
                     );
                   })}
                 </dl>

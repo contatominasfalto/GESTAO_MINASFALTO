@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 
 const statuses = ["APROVADO", "CONCLUIDO", "CANCELADO", "AGUARDANDO_APROVACAO"];
 const source = resolve("hop/comercial");
@@ -48,23 +49,45 @@ function run(file, params, variables = []) {
   ]);
 }
 
+async function fetchSaidasPage(page, limit, dataInicio) {
+  const url = new URL("/api/v1/bi/vendas/saida_material/analitico", base);
+  url.search = new URLSearchParams({
+    page: String(page), limit: String(limit), data_inicio: dataInicio, data_fim: today,
+  });
+  for (let attempt = 0; ; attempt++) {
+    const response = await fetch(url, {
+      headers: { Accept: "application/json", "X-API-Key": key },
+      redirect: "error",
+      signal: AbortSignal.timeout(120_000),
+    });
+    if (response.status === 200) return response.json();
+    await response.body?.cancel();
+    if (attempt >= 2 || ![429, 500, 502, 503, 504].includes(response.status)) {
+      throw new Error(`Consulta de saídas, página ${page + 1}: HTTP ${response.status}.`);
+    }
+    const retryAfter = response.headers.get("Retry-After");
+    const retryMs = retryAfter && /^\d+$/.test(retryAfter)
+      ? Number(retryAfter) * 1000 : Date.parse(retryAfter ?? "") - Date.now();
+    if (retryMs > 120_000) throw new Error("O CRTI solicitou uma pausa acima de dois minutos. Tente novamente mais tarde.");
+    await delay(Math.max(2000 * (attempt + 1), Number.isFinite(retryMs) ? retryMs : 0));
+  }
+}
+
 async function collectSaidas(dataInicio) {
   const saidas = new Map();
-  const pageFile = join(output, "saidas-pagina.json");
   const limit = 500;
   let total;
   for (let page = 0; total === undefined || page * limit < total; page++) {
-    await rm(pageFile, { force: true });
-    await run("ConsultarPaginaSaidas.hpl", [
-      `PAGINA=${page}`, `TAMANHO_PAGINA=${limit}`, `DATA_INICIO=${dataInicio}`, `DATA_FIM=${today}`,
-    ], [`CRTI_SAIDA_SC_QUANTIDADE_CAMPO=${quantityField ?? ""}`, `CRTI_SAIDA_VALOR_LIQUIDO_CAMPO=${valueField}`]);
-    const data = JSON.parse(await readFile(pageFile, "utf8"));
-    total ??= data.total;
-    if (data.page !== page || data.total !== total ||
-        data.rows.length !== Math.min(limit, Math.max(total - page * limit, 0))) {
+    const data = await fetchSaidasPage(page, limit, dataInicio);
+    if (!data || !Array.isArray(data.data) || !Number.isSafeInteger(data.totalLength) || data.totalLength < 0) {
+      throw new Error("Resposta paginada de saídas inválida.");
+    }
+    total ??= data.totalLength;
+    if (data.page !== page || data.totalLength !== total ||
+        data.data.length !== Math.min(limit, Math.max(total - page * limit, 0))) {
       throw new Error("Paginação das saídas mudou durante a coleta.");
     }
-    for (const row of data.rows) {
+    for (const row of data.data) {
       const unidade = row.material?.abrevUnidadeMedida;
       if (![1, 2].includes(Number(row.tipoPedidoVenda?.id)) || !["SC", "TN"].includes(unidade)) continue;
       const id_ped = String(row.pedido);
@@ -73,10 +96,10 @@ async function collectSaidas(dataInicio) {
       const filial = String(row.filialMovimento?.id ?? "").trim();
       const date = String(row.data ?? "").slice(0, 10);
       const id_saida = JSON.stringify([filial, date, ticket, id_ped, id_material, unidade]);
-      const value = row.valorLiquido;
+      const value = row[valueField];
       const decimal = v => (typeof v === "number" || (typeof v === "string" && /^\d+(\.\d+)?$/.test(v))) &&
         Number.isFinite(Number(v)) && Number(v) >= 0;
-      let quantity = unidade === "SC" ? row.sacos : row.pesoLiquido;
+      let quantity = unidade === "SC" ? row[quantityField] : row.pesoLiquido;
       if (unidade === "SC" && quantityFromPrice) {
         const price = Number(row.valorUnitario);
         const total = Number(row.valorTotal);
@@ -108,6 +131,7 @@ try {
   connection.base_url = base.href.replace(/\/$/, "");
   connection.auth_header_value = key;
   await writeFile(connectionFile, JSON.stringify(connection), { mode: 0o600 });
+  const ordersStartedAt = performance.now();
   for (const status of statuses) await run("ColetarPedidos.hwf", [`STATUS_PEDIDO=${status}`]);
 
   const text = await readFile(join(output, "pedidos-esperados.ndjson"), "utf8");
@@ -148,7 +172,10 @@ try {
   for (const [key, total] of expected) {
     if ((groups.get(key)?.size ?? 0) !== total) throw new Error(`Total de pedidos divergente para ${key}.`);
   }
-  console.log(JSON.stringify({ pedidos: orderGroups.size, itens: items.size, grupos: expected.size }));
+  console.log(JSON.stringify({
+    pedidos: orderGroups.size, itens: items.size, grupos: expected.size,
+    tempoPedidosMs: Math.round(performance.now() - ordersStartedAt),
+  }));
   if (includeSaidas) {
     let firstOrderDate;
     if (apply || !saidasInicio) {
@@ -163,18 +190,24 @@ try {
     }
     const dataInicio = saidasInicio ?? firstOrderDate;
     console.log(JSON.stringify({ saidasDe: dataInicio, saidasAte: today }));
+    const outputsStartedAt = performance.now();
     const saidas = await collectSaidas(dataInicio);
-    console.log(JSON.stringify({ saidas: saidas.length, quantidadesAConferir: saidas.filter(row => row.quantidade === null).length }));
+    console.log(JSON.stringify({
+      saidas: saidas.length, quantidadesAConferir: saidas.filter(row => row.quantidade === null).length,
+      tempoSaidasMs: Math.round(performance.now() - outputsStartedAt),
+    }));
     if (apply) {
       const ordersPath = join(output, "pedidos.json");
       const saidasPath = join(output, "saidas.json");
       await writeFile(ordersPath, JSON.stringify(rows));
       await writeFile(saidasPath, JSON.stringify(saidas));
+      const importStartedAt = performance.now();
       await execute(process.execPath, [
         "scripts/import-hop-commercial.mjs", "--file", ordersPath, "--expected-count", String(rows.length),
         "--saidas-file", saidasPath, "--expected-saidas", String(saidas.length),
         "--collected-at", collectedAt, "--apply",
       ]);
+      console.log(JSON.stringify({ tempoGravacaoMs: Math.round(performance.now() - importStartedAt) }));
     }
   }
 } finally {
