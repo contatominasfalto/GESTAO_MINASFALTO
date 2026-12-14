@@ -17,7 +17,7 @@ import {
 import { z } from "zod";
 import * as db from "./db";
 import * as crtiSync from "./crti-sync";
-import { cancelCommercialHopUpdate, getCommercialHopStatus, requestCommercialHopUpdate } from "./commercial-hop-jobs";
+import { cancelCommercialHopUpdate, getCommercialHopStatus, getHopExecutionLog, requestCommercialHopUpdate } from "./commercial-hop-jobs";
 import { createHomologationStock, deleteHomologationStock, listHomologationStock, updateHomologationStock } from "./stock-homologation";
 import {
   findHomologationUser, getHomologationLastUpdate, getHomologationStatuses,
@@ -1873,7 +1873,12 @@ export const appRouter = router({
   // SINCRONIZAÇÃO CRTI
   // ─────────────────────────────────────────────
   crti: router({
-    estadoSincronizacaoHop: protectedProcedure.query(() => getCommercialHopStatus()),
+    estadoSincronizacaoHop: protectedProcedure
+      .input(z.object({ offset: z.number().int().nonnegative() }).optional())
+      .query(({ input }) => getCommercialHopStatus(input?.offset)),
+    logSincronizacaoHop: protectedProcedure
+      .input(z.object({ id: z.string().regex(/^[1-9]\d{0,17}$/), offset: z.number().int().nonnegative() }))
+      .query(({ input }) => getHopExecutionLog(input.id, input.offset)),
     cancelarSincronizacaoHop: protectedProcedure
       .input(z.object({ id: z.string().regex(/^[1-9]\d{0,18}$/) }))
       .mutation(({ input }) => cancelCommercialHopUpdate(input.id)),

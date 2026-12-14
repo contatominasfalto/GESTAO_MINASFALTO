@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
 import { setTimeout as delay } from "node:timers/promises";
 import pg from "pg";
+import { createHopExecutionLog } from "./hop-execution-log.mjs";
 
 const { COMMERCIAL_HOP_QUEUE_URL, COMMERCIAL_HOP_EXECUTABLE, COMMERCIAL_HOP_ARGS = "[]" } = process.env;
 const args = JSON.parse(COMMERCIAL_HOP_ARGS);
@@ -29,15 +30,16 @@ const stages = [
   { id: "obras", args: ["scripts/validate-commercial-hop-run.mjs", "--obras", "--apply"] },
 ];
 
-async function runHop(db, id, stage, report) {
+async function runHop(db, id, stage, report, log) {
   const useProcessGroup = process.platform !== "win32";
   const child = spawn(COMMERCIAL_HOP_EXECUTABLE, stage.args, {
-    stdio: ["ignore", "pipe", "inherit"], windowsHide: true, detached: useProcessGroup,
+    stdio: ["ignore", "pipe", "pipe"], windowsHide: true, detached: useProcessGroup,
     env: { ...process.env, COMMERCIAL_HOP_JOB_ID: id },
   });
   const closed = new Promise(resolve => {
+    createInterface({ input: child.stderr }).on("line", line => log.append("stderr", line));
     createInterface({ input: child.stdout }).on("line", line => {
-      console.log(line);
+      log.append("stdout", line);
       if (!line.startsWith("{")) return;
       try {
         const result = JSON.parse(line);
@@ -49,10 +51,13 @@ async function runHop(db, id, stage, report) {
       }
     });
     child.once("error", error => {
-      console.error("Falha ao iniciar etapa do Hop.", stage.id, error.code || error.name);
+      log.append("worker", `Falha ao iniciar etapa do Hop: ${error.code || error.name}.`);
       resolve(false);
     });
-    child.once("close", code => resolve(code === 0));
+    child.once("close", (code, signal) => {
+      log.append("worker", `Processo encerrado: ${signal || `código ${code}`}.`);
+      resolve(code === 0);
+    });
   });
   const terminate = (signal) => {
     if (!child.pid) return;
@@ -70,6 +75,7 @@ async function runHop(db, id, stage, report) {
   const monitor = async () => {
     while (!polling.signal.aborted) {
       await delay(2000, undefined, { signal: polling.signal });
+      await log.flush().catch(error => console.error("Falha ao persistir o log do Hop.", error.code || error.name));
       const { rows: [job] } = await db.query(
         `SELECT fase, cancelamento_em FROM ${table} WHERE id = $1`, [id]
       );
@@ -83,7 +89,7 @@ async function runHop(db, id, stage, report) {
     }
   };
   const watched = monitor().catch(error => {
-    if (error.name !== "AbortError") console.error("Falha ao verificar pedido de parada.", error.code || error.name);
+    if (error.name !== "AbortError") log.append("worker", `Falha ao verificar pedido de parada: ${error.code || error.name}.`);
   });
   try {
     return await closed;
@@ -112,17 +118,24 @@ async function runStages(db, id) {
         return { report, succeeded: false };
       }
       const startedAt = performance.now();
-      console.log(`UPDATE HOP #${id}: ${stage.id}, tentativa ${number} de 2.`);
+      const log = createHopExecutionLog(db, id, stage.id, number);
+      log.append("worker", `UPDATE HOP #${id}: ${stage.id}, tentativa ${number} de 2.`);
+      await log.flush();
       try {
-        succeeded = await runHop(db, id, stage, attempt.metricas);
+        succeeded = await runHop(db, id, stage, attempt.metricas, log);
       } catch (error) {
-        console.error("Falha na etapa do Hop.", stage.id, error.code || error.name);
+        log.append("worker", `Falha na etapa do Hop: ${error.code || error.name}.`);
       }
       const { rows: [job] } = await db.query(
         `SELECT cancelamento_em FROM ${table} WHERE id = $1`, [id],
       );
       attempt.situacao = job?.cancelamento_em ? "cancelada" : succeeded ? "concluida" : "falhou";
       attempt.tempoMs = Math.round(performance.now() - startedAt);
+      log.append("worker", `Tentativa ${attempt.situacao} em ${attempt.tempoMs} ms.`);
+      if (!succeeded && !job?.cancelamento_em && !stopping && number === 1) {
+        log.append("worker", "Nova tentativa em 30 segundos.");
+      }
+      await log.flush();
       await db.query(
         `UPDATE ${table} SET fase = 'coleta', relatorio = $2 WHERE id = $1`, [id, report],
       );
@@ -137,12 +150,25 @@ async function runStages(db, id) {
 
 async function work(db) {
   await db.query(`SELECT relatorio, fase, cancelamento_em FROM ${table} LIMIT 0`);
+  await db.query("SELECT id FROM crti_homologacao.hop_execucao_logs LIMIT 0");
   const { rows: [lock] } = await db.query("SELECT pg_try_advisory_lock($1) AS held", [lockKey]);
   if (!lock.held) return;
   try {
-    await db.query(`UPDATE ${table}
-      SET situacao = CASE WHEN cancelamento_em IS NULL THEN 'falhou' ELSE 'cancelada' END, concluida_em = now()
-      WHERE situacao = 'executando'`);
+    await db.query(`
+      WITH encerradas AS (
+        UPDATE ${table}
+        SET situacao = CASE WHEN cancelamento_em IS NULL THEN 'falhou' ELSE 'cancelada' END, concluida_em = now()
+        WHERE situacao = 'executando' RETURNING id
+      )
+      INSERT INTO crti_homologacao.hop_execucao_logs
+        (execucao_id, criado_em, modulo, tentativa, origem, mensagem)
+      SELECT encerradas.id, now(), ultimo.modulo, ultimo.tentativa, 'worker',
+        'O worker encontrou a execução interrompida ao recuperar a fila.'
+      FROM encerradas JOIN LATERAL (
+        SELECT modulo, tentativa FROM crti_homologacao.hop_execucao_logs
+        WHERE execucao_id = encerradas.id ORDER BY id DESC LIMIT 1
+      ) ultimo ON true
+    `);
     await db.query(`UPDATE ${table}
       SET situacao = 'cancelada', concluida_em = now()
       WHERE situacao = 'pendente' AND origem = 'agenda'

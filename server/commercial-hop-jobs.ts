@@ -33,9 +33,9 @@ type HopJob = {
   } & Record<string, unknown>) | null;
 };
 
-export async function getCommercialHopStatus() {
+export async function getCommercialHopStatus(offset = 0) {
   const db = getPool();
-  if (!db) return { enabled: false, jobs: [] as HopJob[] };
+  if (!db) return { enabled: false, jobs: [] as HopJob[], hasOlder: false };
   const { rows: jobs } = await db.query<HopJob>(
     `SELECT id, origem, situacao, solicitada_em, iniciada_em, concluida_em,
             to_jsonb(atualizacao)->'relatorio' AS relatorio,
@@ -46,9 +46,27 @@ export async function getCommercialHopStatus() {
               AND (situacao = 'pendente' OR (situacao = 'executando' AND COALESCE(to_jsonb(atualizacao)->>'fase', '') = 'coleta'))
               AS pode_parar
        FROM crti_homologacao.comercial_atualizacoes AS atualizacao
-      ORDER BY id DESC LIMIT 20`
+      ORDER BY id DESC LIMIT 21 OFFSET $1`, [offset],
   );
-  return { enabled: true, jobs };
+  return { enabled: true, jobs: jobs.slice(0, 20), hasOlder: jobs.length > 20 };
+}
+
+export async function getHopExecutionLog(id: string, offset: number) {
+  const db = getPool();
+  if (!db) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Fila do Hop indisponível." });
+  const { rows } = await db.query<{
+    id: string;
+    criado_em: Date;
+    modulo: string;
+    tentativa: number;
+    origem: "stdout" | "stderr" | "worker";
+    mensagem: string;
+  }>(
+    `SELECT id, criado_em, modulo, tentativa, origem, mensagem
+     FROM crti_homologacao.hop_execucao_logs WHERE execucao_id = $1
+     ORDER BY id LIMIT 201 OFFSET $2`, [id, offset],
+  );
+  return { lines: rows.slice(0, 200), hasMore: rows.length > 200 };
 }
 
 export async function cancelCommercialHopUpdate(id: string) {

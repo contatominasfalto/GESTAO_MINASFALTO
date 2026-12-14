@@ -19,6 +19,7 @@ COPY scripts/validate-commercial-hop-run.mjs scripts/import-hop-commercial.mjs s
 COPY scripts/run-finance-hop.mjs scripts/import-hop-finance.mjs ./scripts/
 COPY scripts/import-hop-obras.mjs ./scripts/
 COPY scripts/hop-queue-write.mjs ./scripts/
+COPY scripts/hop-execution-log.mjs ./scripts/
 ENV HOP_OPTIONS="-Xms128m -Xmx1024m"
 ENV COMMERCIAL_HOP_EXECUTABLE="/usr/local/bin/node"
 ENV COMMERCIAL_HOP_ARGS='["scripts/validate-commercial-hop-run.mjs","--apply"]'

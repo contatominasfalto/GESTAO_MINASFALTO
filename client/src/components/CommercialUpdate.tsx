@@ -45,6 +45,70 @@ const timestamp = new Intl.DateTimeFormat("pt-BR", {
   dateStyle: "short", timeStyle: "medium", timeZone: "America/Sao_Paulo",
 });
 
+function formatLogLine(line: { criado_em: Date; modulo: string; tentativa: number; origem: string; mensagem: string }) {
+  return `[${timestamp.format(line.criado_em)}] [${line.modulo} · tentativa ${line.tentativa} · ${line.origem}] ${line.mensagem}`;
+}
+
+function HopExecutionLog({ id, running }: { id: string; running: boolean }) {
+  const utils = trpc.useUtils();
+  const [offset, setOffset] = useState(0);
+  const [expanded, setExpanded] = useState(false);
+  const [downloading, setDownloading] = useState(false);
+  const [downloadError, setDownloadError] = useState("");
+  const log = trpc.crti.logSincronizacaoHop.useQuery({ id, offset }, {
+    enabled: expanded, refetchInterval: running ? 5000 : false,
+  });
+
+  async function download() {
+    setDownloading(true);
+    setDownloadError("");
+    try {
+      const contents: string[] = [];
+      let start = 0;
+      for (;;) {
+        const page = await utils.crti.logSincronizacaoHop.fetch({ id, offset: start }, { staleTime: 0 });
+        contents.push(...page.lines.map(line => formatLogLine(line) + "\n"));
+        if (!page.hasMore) break;
+        start += page.lines.length;
+      }
+      const url = URL.createObjectURL(new Blob(contents, { type: "text/plain;charset=utf-8" }));
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `update-hop-${id}.log`;
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 30000);
+    } catch {
+      setDownloadError("Não foi possível baixar o log. Tente novamente.");
+    } finally {
+      setDownloading(false);
+    }
+  }
+
+  return (
+    <details onToggle={event => setExpanded(event.currentTarget.open)}>
+      <summary>Log completo da execução</summary>
+      {log.isLoading && <p>Carregando log…</p>}
+      {log.error && <p role="alert">{log.error.message}</p>}
+      {log.data?.lines.length === 0 && (
+        <p>{running ? "Aguardando as primeiras linhas do Hop." : "Nenhuma linha de log foi armazenada para esta execução."}</p>
+      )}
+      {log.data && log.data.lines.length > 0 && (
+        <>
+          <button type="button" className="desktop-refresh" disabled={downloading} onClick={() => void download()}>
+            {downloading ? "Baixando…" : "Baixar log completo"}
+          </button>
+          {downloadError && <p role="alert">{downloadError}</p>}
+          <pre tabIndex={0} aria-label="Saída do Hop" style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", maxHeight: "40vh", overflowY: "auto" }}>
+            {log.data.lines.map(formatLogLine).join("\n")}
+          </pre>
+          {offset > 0 && <button type="button" onClick={() => setOffset(offset - 200)}>Linhas anteriores</button>}
+          {log.data.hasMore && <button type="button" onClick={() => setOffset(offset + 200)}>Próximas linhas</button>}
+        </>
+      )}
+    </details>
+  );
+}
+
 export default function CommercialUpdate({ userId }: { userId: number }) {
   const utils = trpc.useUtils();
   const storageKey = `minasfalto:commercial-update:read:${userId}`;
@@ -57,6 +121,7 @@ export default function CommercialUpdate({ userId }: { userId: number }) {
     }
   });
   const [open, setOpen] = useState(false);
+  const [historyOffset, setHistoryOffset] = useState(0);
   const [selectedId, setSelectedId] = useState<string>();
   const [confirmStopId, setConfirmStopId] = useState<string>();
   const [now, setNow] = useState(Date.now);
@@ -64,8 +129,12 @@ export default function CommercialUpdate({ userId }: { userId: number }) {
     retry: false,
     refetchInterval: query => query.state.data?.enabled === false ? 30000 : 5000,
   });
+  const history = trpc.crti.estadoSincronizacaoHop.useQuery({ offset: historyOffset }, {
+    enabled: open && historyOffset > 0,
+  });
   const request = trpc.crti.solicitarSincronizacaoHop.useMutation({
     onSuccess: ({ id }) => {
+      setHistoryOffset(0);
       setSelectedId(id);
       void hop.refetch();
     },
@@ -81,7 +150,9 @@ export default function CommercialUpdate({ userId }: { userId: number }) {
   const active = jobs.find(job => job.situacao === "pendente" || job.situacao === "executando");
   const latestComplete = jobs.find(job => job.situacao === "concluida")?.id;
   const unread = jobs.filter(job => job.concluida_em && !read.includes(job.id)).length;
-  const selected = request.isPending ? undefined : selectedId ? jobs.find(job => job.id === selectedId) : jobs[0];
+  const historyPage = historyOffset === 0 ? hop.data : history.data;
+  const visibleJobs = historyPage?.jobs ?? [];
+  const selected = request.isPending ? undefined : selectedId ? visibleJobs.find(job => job.id === selectedId) : visibleJobs[0];
   const viewedId = open && selected?.concluida_em ? selected.id : undefined;
 
   useEffect(() => {
@@ -168,7 +239,17 @@ export default function CommercialUpdate({ userId }: { userId: number }) {
             {request.error && <p role="alert">{request.error.message}</p>}
             {cancel.error && <p role="alert">{cancel.error.message}</p>}
             {request.data?.queued === false && active && <p>Já existe uma atualização em andamento.</p>}
-            {jobs.length > 0 && (
+            {historyOffset > 0 && <button type="button" onClick={() => {
+              setSelectedId(undefined);
+              setHistoryOffset(historyOffset - 20);
+            }}>Execuções mais recentes</button>}
+            {historyPage?.hasOlder && <button type="button" onClick={() => {
+              setSelectedId(undefined);
+              setHistoryOffset(historyOffset + 20);
+            }}>Execuções anteriores</button>}
+            {history.isLoading && <p>Carregando execuções…</p>}
+            {history.error && <p role="alert">{history.error.message}</p>}
+            {visibleJobs.length > 0 && (
               <label className="commercial-update-run">
                 Execução
                 <select value={selected?.id ?? ""} onChange={event => {
@@ -177,7 +258,7 @@ export default function CommercialUpdate({ userId }: { userId: number }) {
                   setSelectedId(event.target.value);
                 }}>
                   {!selected && <option value="" disabled>Aguardando seleção</option>}
-                  {jobs.map(job => (
+                  {visibleJobs.map(job => (
                     <option key={job.id} value={job.id}>
                       #{job.id} · {job.relatorio?.etapas ? "Comercial, Financeiro e Pedidos Obras" : job.concluida_em ? "Atualização Comercial" : "UPDATE HOP"} · {timestamp.format(job.solicitada_em)} · {statusLabel(job)}
                       {job.concluida_em && !read.includes(job.id) ? " · Não lido" : ""}
@@ -239,6 +320,7 @@ export default function CommercialUpdate({ userId }: { userId: number }) {
                     })}
                   </dl>
                 ) : selected.concluida_em && <p>Esta execução terminou sem um resumo registrado.</p>}
+                <HopExecutionLog key={selected.id} id={selected.id} running={!selected.concluida_em} />
               </>
             ) : !request.isPending && !hop.isLoading && <p>Nenhuma execução disponível.</p>}
           </div>
