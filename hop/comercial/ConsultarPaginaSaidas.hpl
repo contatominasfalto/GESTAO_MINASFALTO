@@ -7,11 +7,6 @@
     <pipeline_status>-1</pipeline_status>
     <parameters>
       <parameter>
-        <name>PAGINA</name>
-        <default_value />
-        <description />
-      </parameter>
-      <parameter>
         <name>TAMANHO_PAGINA</name>
         <default_value />
         <description />
@@ -42,7 +37,7 @@
     <formulas>
       <formula>
         <field_name>page</field_name>
-        <formula>${PAGINA}</formula>
+        <formula>[pagina_origem]</formula>
         <value_type>5</value_type>
         <value_length>-1</value_length>
         <value_precision>-1</value_precision>
@@ -410,7 +405,7 @@ var rows = doc.data.map(function (row) {
 });
 var dir = getVariable('JSON_EXPORT_DIR', '');
 if (!dir) throw new Error('Diret?rio de exporta??o obrigat?rio.');
-var writer = new java.io.OutputStreamWriter(new java.io.FileOutputStream(String(dir) + '/saidas-pagina.json'), 'UTF-8');
+var writer = new java.io.OutputStreamWriter(new java.io.FileOutputStream(String(dir) + '/saidas-pagina-' + String(pagina_origem) + '.json'), 'UTF-8');
 try {
   writer.write(JSON.stringify({page: doc.page, total: doc.totalLength, rows: rows}));
 } finally {

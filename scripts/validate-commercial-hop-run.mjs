@@ -2,7 +2,6 @@ import { spawn } from "node:child_process";
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { setTimeout as delay } from "node:timers/promises";
 
 const statuses = ["APROVADO", "CONCLUIDO", "CANCELADO", "AGUARDANDO_APROVACAO"];
 const source = resolve("hop/comercial");
@@ -49,45 +48,44 @@ function run(file, params, variables = []) {
   ]);
 }
 
-async function fetchSaidasPage(page, limit, dataInicio) {
-  const url = new URL("/api/v1/bi/vendas/saida_material/analitico", base);
-  url.search = new URLSearchParams({
-    page: String(page), limit: String(limit), data_inicio: dataInicio, data_fim: today,
-  });
-  for (let attempt = 0; ; attempt++) {
-    const response = await fetch(url, {
-      headers: { Accept: "application/json", "X-API-Key": key },
-      redirect: "error",
-      signal: AbortSignal.timeout(120_000),
-    });
-    if (response.status === 200) return response.json();
-    await response.body?.cancel();
-    if (attempt >= 2 || ![429, 500, 502, 503, 504].includes(response.status)) {
-      throw new Error(`Consulta de saídas, página ${page + 1}: HTTP ${response.status}.`);
-    }
-    const retryAfter = response.headers.get("Retry-After");
-    const retryMs = retryAfter && /^\d+$/.test(retryAfter)
-      ? Number(retryAfter) * 1000 : Date.parse(retryAfter ?? "") - Date.now();
-    if (retryMs > 120_000) throw new Error("O CRTI solicitou uma pausa acima de dois minutos. Tente novamente mais tarde.");
-    await delay(Math.max(2000 * (attempt + 1), Number.isFinite(retryMs) ? retryMs : 0));
-  }
-}
-
 async function collectSaidas(dataInicio) {
   const saidas = new Map();
   const limit = 500;
-  let total;
-  for (let page = 0; total === undefined || page * limit < total; page++) {
-    const data = await fetchSaidasPage(page, limit, dataInicio);
-    if (!data || !Array.isArray(data.data) || !Number.isSafeInteger(data.totalLength) || data.totalLength < 0) {
+  const pipeline = "ConsultarPaginaSaidas.hpl";
+  const pipelinePath = join(project, pipeline);
+  const template = await readFile(pipelinePath, "utf8");
+  const gridData = /<data>\s*<line>\s*<item>0<\/item>\s*<\/line>\s*<\/data>/;
+  if (!gridData.test(template)) throw new Error("Grade de páginas das saídas não encontrada.");
+
+  async function runPages(firstPage, pageCount) {
+    const lines = Array.from({ length: pageCount }, (_, index) => `<line><item>${firstPage + index}</item></line>`);
+    await writeFile(pipelinePath, template.replace(gridData, `<data>${lines.join("")}</data>`));
+    await run(pipeline, [
+      `TAMANHO_PAGINA=${limit}`, `DATA_INICIO=${dataInicio}`, `DATA_FIM=${today}`,
+    ], [`CRTI_SAIDA_SC_QUANTIDADE_CAMPO=${quantityField ?? ""}`, `CRTI_SAIDA_VALOR_LIQUIDO_CAMPO=${valueField}`]);
+  }
+
+  async function readPage(page) {
+    const data = JSON.parse(await readFile(join(output, `saidas-pagina-${page}.json`), "utf8"));
+    if (!data || !Array.isArray(data.rows) || !Number.isSafeInteger(data.total) || data.total < 0) {
       throw new Error("Resposta paginada de saídas inválida.");
     }
-    total ??= data.totalLength;
-    if (data.page !== page || data.totalLength !== total ||
-        data.data.length !== Math.min(limit, Math.max(total - page * limit, 0))) {
-      throw new Error("Paginação das saídas mudou durante a coleta.");
+    return data;
+  }
+
+  await runPages(0, 1);
+  const first = await readPage(0);
+  const total = first.total;
+  const pages = Math.max(1, Math.ceil(total / limit));
+  if (pages > 1) await runPages(1, pages - 1);
+
+  for (let page = 0; page < pages; page++) {
+    const data = page === 0 ? first : await readPage(page);
+    if (data.page !== page || data.total !== total ||
+        data.rows.length !== Math.min(limit, Math.max(total - page * limit, 0))) {
+      throw new Error(`Paginação de saídas inconsistente na página ${page + 1}.`);
     }
-    for (const row of data.data) {
+    for (const row of data.rows) {
       const unidade = row.material?.abrevUnidadeMedida;
       if (![1, 2].includes(Number(row.tipoPedidoVenda?.id)) || !["SC", "TN"].includes(unidade)) continue;
       const id_ped = String(row.pedido);
@@ -96,10 +94,10 @@ async function collectSaidas(dataInicio) {
       const filial = String(row.filialMovimento?.id ?? "").trim();
       const date = String(row.data ?? "").slice(0, 10);
       const id_saida = JSON.stringify([filial, date, ticket, id_ped, id_material, unidade]);
-      const value = row[valueField];
+      const value = row.valorLiquido;
       const decimal = v => (typeof v === "number" || (typeof v === "string" && /^\d+(\.\d+)?$/.test(v))) &&
         Number.isFinite(Number(v)) && Number(v) >= 0;
-      let quantity = unidade === "SC" ? row[quantityField] : row.pesoLiquido;
+      let quantity = unidade === "SC" ? row.sacos : row.pesoLiquido;
       if (unidade === "SC" && quantityFromPrice) {
         const price = Number(row.valorUnitario);
         const total = Number(row.valorTotal);
