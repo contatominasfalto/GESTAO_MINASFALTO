@@ -88,7 +88,7 @@ export default function Dashboard() {
   const { data: authConfig } = trpc.auth.config.useQuery();
   const homologation = authConfig?.commercialHomologation === true;
   const columns = COMMERCIAL_SORT_COLUMNS
-    .filter(key => homologation || (key !== "saldoTapFacil" && key !== "saldoGranel"))
+    .filter(key => key !== "qtde" && (homologation || (key !== "saldoTapFacil" && key !== "saldoGranel")))
     .map(key => ({ key, label: COMMERCIAL_COLUMN_LABELS[key] }));
   const { data: sourceStatuses = [] } = trpc.pedidos.statusHomologacao.useQuery(undefined, {
     enabled: homologation,
@@ -422,7 +422,6 @@ export default function Dashboard() {
                         {homologation ? pedido.status : formatStatus(pedido.status)}
                       </td>
                       <td>{formatPrioridade(pedido.prioridade)}</td>
-                      <td className="num">{homologation && pedido.qtde == null ? "—" : formatDecimal(pedido.qtde)}</td>
                       <td className="num">{formatDecimal(pedido.qtdeTapFacil)}</td>
                       <td className="num">{formatDecimal(pedido.qtdeGranel, 3)}</td>
                       {homologation && <>

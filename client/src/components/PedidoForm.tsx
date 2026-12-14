@@ -109,7 +109,7 @@ export default function PedidoForm({ pedido, homologation, onSuccess }: PedidoFo
 
   const handleChange = (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     const { name, value } = event.target;
-    const numeric = ["qtde", "valorUnit", "totalPedido", "saldo", "percentual", "qtdeGranel", "qtdeTapFacil"];
+    const numeric = ["totalPedido", "saldo", "qtdeGranel", "qtdeTapFacil"];
     setFormData((previous) => ({
       ...previous,
       [name]: numeric.includes(name) ? parseFloat(value) || 0 : value,
@@ -158,8 +158,6 @@ export default function PedidoForm({ pedido, homologation, onSuccess }: PedidoFo
           </SelectContent>
         </Select>
 
-        <label htmlFor={`${fieldId}-qtde`}>{labels.qtde}</label>
-        <Input readOnly={imported} id={`${fieldId}-qtde`} name="qtde" value={imported ? displayedValue(pedido.qtde) : formData.qtde} onChange={handleChange} />
         <label htmlFor={`${fieldId}-qtdeTapFacil`}>{labels.qtdeTapFacil}</label>
         <Input readOnly={imported} id={`${fieldId}-qtdeTapFacil`} name="qtdeTapFacil" value={imported ? displayedValue(pedido.qtdeTapFacil) : formData.qtdeTapFacil} onChange={handleChange} />
 
