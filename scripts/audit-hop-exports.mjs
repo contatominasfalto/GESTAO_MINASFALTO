@@ -5,9 +5,14 @@ import { pathToFileURL } from "node:url";
 export const exportDirectory = "Projetos_HOP/Minasfalto/Arquivos_HOP/Saidas_JSON";
 const financeFields = [
   "id_origem", "codigoFornecedorCliente", "fornecedorCliente", "numeroDocumento",
-  "tipoConta", "tipoDocumento", "dataEmissao", "dataVencimento",
-  "valorTotalDocumento", "complemento", "situacao", "id_filial", "tipoMoeda",
+  "sequenciaDocumento", "tipoConta", "tipoDocumento", "dataEmissao", "dataVencimento",
+  "valorTotalDocumento", "complemento", "observacoesAprovacao", "situacao", "id_filial", "tipoMoeda",
 ];
+
+const isPresentText = value => typeof value === "string" && Boolean(value.trim());
+const isOptionalText = value => value === null || typeof value === "string";
+const isIsoDate = value => typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+  Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value;
 
 export async function readExport(path) {
   const content = await readFile(path, "utf8");
@@ -22,20 +27,30 @@ export async function readExport(path) {
 
 export function inspectFinance(rows) {
   const ids = new Set();
+  const byType = { PAGAR: 0, RECEBER: 0 };
+  let withApprovalNotes = 0;
   let invalid = 0;
   let duplicates = 0;
   for (const row of rows) {
     const id = row.id_origem;
     if (financeFields.some(field => !Object.hasOwn(row, field)) ||
-        typeof id !== "string" || !id.trim() || id !== id.trim() ||
+        typeof id !== "string" || !/^[1-9]\d*$/.test(id) ||
+        !["PAGAR", "RECEBER"].includes(row.tipoConta) ||
+        ![row.codigoFornecedorCliente, row.fornecedorCliente, row.numeroDocumento, row.tipoDocumento,
+          row.situacao, row.tipoMoeda].every(isPresentText) ||
+        ![row.complemento, row.observacoesAprovacao].every(isOptionalText) ||
+        ![row.id_filial, row.sequenciaDocumento].every(Number.isSafeInteger) ||
+        ![row.dataEmissao, row.dataVencimento].every(isIsoDate) ||
         typeof row.valorTotalDocumento !== "number" || !Number.isFinite(row.valorTotalDocumento)) {
       invalid++;
       continue;
     }
     if (ids.has(id)) duplicates++;
     ids.add(id);
+    byType[row.tipoConta]++;
+    if (isPresentText(row.observacoesAprovacao)) withApprovalNotes++;
   }
-  return { rows: rows.length, distinctIds: ids.size, invalid, duplicates };
+  return { rows: rows.length, distinctIds: ids.size, invalid, duplicates, byType, withApprovalNotes };
 }
 
 async function audit(directory) {
