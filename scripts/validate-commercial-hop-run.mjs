@@ -57,52 +57,102 @@ function execute(command, args) {
   });
 }
 
-function run(file, params, variables = []) {
+function run(file, params, variables = [], exportDir = output) {
   return execute(env.HOP_RUN ?? "/opt/hop/hop-run.sh", [
     "-pl", `comercial=${project}`, "-j", "comercial", "-r", "local",
     "-f", join(project, file), "-p", params.join(","),
-    "-s", [`JSON_EXPORT_DIR=${output}`, ...variables].join(","), "-l", "Minimal",
+    "-s", [`JSON_EXPORT_DIR=${exportDir}`, ...variables].join(","), "-l", "Minimal",
   ]);
 }
 
-async function collectSaidas(dataInicio) {
-  const saidas = new Map();
+class SaidasPaginationError extends Error {}
+
+const dayMs = 86_400_000;
+const dateAt = time => new Date(time).toISOString().slice(0, 10);
+const previousDay = date => dateAt(Date.parse(date) - dayMs);
+
+async function collectSaidasPeriod(dataInicio, dataFim) {
   const limit = 500;
   const pipeline = "ConsultarPaginaSaidas.hpl";
   const pipelinePath = join(project, pipeline);
-  const template = await readFile(pipelinePath, "utf8");
+  const template = await readFile(join(source, pipeline), "utf8");
   const gridData = /<data>\s*<line>\s*<item>0<\/item>\s*<\/line>\s*<\/data>/;
   if (!gridData.test(template)) throw new Error("Grade de páginas das saídas não encontrada.");
+  const exportDir = await mkdtemp(join(output, "saidas-"));
 
   async function runPages(firstPage, pageCount) {
     const lines = Array.from({ length: pageCount }, (_, index) => `<line><item>${firstPage + index}</item></line>`);
     await writeFile(pipelinePath, template.replace(gridData, `<data>${lines.join("")}</data>`));
     await run(pipeline, [
-      `TAMANHO_PAGINA=${limit}`, `DATA_INICIO=${dataInicio}`, `DATA_FIM=${today}`,
-    ], [`CRTI_SAIDA_SC_QUANTIDADE_CAMPO=${quantityField ?? ""}`, `CRTI_SAIDA_VALOR_LIQUIDO_CAMPO=${valueField}`]);
+      `TAMANHO_PAGINA=${limit}`, `DATA_INICIO=${dataInicio}`, `DATA_FIM=${dataFim}`,
+    ], [`CRTI_SAIDA_SC_QUANTIDADE_CAMPO=${quantityField ?? ""}`, `CRTI_SAIDA_VALOR_LIQUIDO_CAMPO=${valueField}`], exportDir);
   }
 
   async function readPage(page) {
-    const data = JSON.parse(await readFile(join(output, `saidas-pagina-${page}.json`), "utf8"));
+    const data = JSON.parse(await readFile(join(exportDir, `saidas-pagina-${page}.json`), "utf8"));
     if (!data || !Array.isArray(data.rows) || !Number.isSafeInteger(data.total) || data.total < 0) {
       throw new Error("Resposta paginada de saídas inválida.");
     }
     return data;
   }
 
-  await runPages(0, 1);
-  const first = await readPage(0);
-  const total = first.total;
-  const pages = Math.max(1, Math.ceil(total / limit));
-  if (pages > 1) await runPages(1, pages - 1);
-
-  for (let page = 0; page < pages; page++) {
-    const data = page === 0 ? first : await readPage(page);
+  function assertPage(data, page, total) {
+    const expected = Math.min(limit, Math.max(total - page * limit, 0));
     if (data.page !== page || data.total !== total ||
-        data.rows.length !== Math.min(limit, Math.max(total - page * limit, 0))) {
-      throw new Error(`Paginação de saídas inconsistente na página ${page + 1}.`);
+        data.rows.length !== expected) {
+      throw new SaidasPaginationError(
+        `Paginação de saídas inconsistente em ${dataInicio} a ${dataFim}, página ${page + 1}: ` +
+        `total inicial ${total}, total devolvido ${data.total}, linhas esperadas ${expected}, recebidas ${data.rows.length}.`
+      );
     }
-    for (const row of data.rows) {
+  }
+
+  try {
+    await runPages(0, 1);
+    const first = await readPage(0);
+    const total = first.total;
+    assertPage(first, 0, total);
+    const pages = Math.ceil(total / limit);
+    console.log(`Saídas CRTI de ${dataInicio} a ${dataFim}: ${total} registros informados.`);
+    if (pages > 1) await runPages(1, pages - 1);
+    const rows = first.rows;
+    for (let page = 1; page < pages; page++) {
+      const data = await readPage(page);
+      assertPage(data, page, total);
+      rows.push(...data.rows);
+    }
+    if (rows.some(row => {
+      const date = String(row.data ?? "").slice(0, 10);
+      return !isCollectionDate(date) || date < dataInicio || date > dataFim;
+    })) {
+      throw new SaidasPaginationError(`O CRTI devolveu saídas fora do período ${dataInicio} a ${dataFim}.`);
+    }
+    return rows;
+  } finally {
+    await rm(exportDir, { recursive: true, force: true });
+  }
+}
+
+async function collectSaidasWithRecovery(start, end) {
+  try {
+    return await collectSaidasPeriod(start, end);
+  } catch (error) {
+    if (!(error instanceof SaidasPaginationError)) throw error;
+    console.warn(error.message);
+    if (start === end) return collectSaidasPeriod(start, end);
+    const midpoint = Date.parse(start) + Math.floor((Date.parse(end) - Date.parse(start)) / (2 * dayMs)) * dayMs;
+    return [
+      ...await collectSaidasPeriod(start, dateAt(midpoint)),
+      ...await collectSaidasPeriod(dateAt(midpoint + dayMs), end),
+    ];
+  }
+}
+
+async function collectSaidas(dataInicio) {
+  const saidas = new Map();
+  const history = dataInicio < today ? await collectSaidasWithRecovery(dataInicio, previousDay(today)) : [];
+  const rows = history.concat(await collectSaidasWithRecovery(today, today));
+  for (const row of rows) {
       const unidade = row.material?.abrevUnidadeMedida;
       if (![1, 2].includes(Number(row.tipoPedidoVenda?.id)) || !["SC", "TN"].includes(unidade)) continue;
       const id_ped = String(row.pedido);
@@ -132,7 +182,6 @@ async function collectSaidas(dataInicio) {
         ? Number(quantity) : null;
       if (quantidade === null) console.warn(`Quantidade a conferir: pedido ${id_ped}, ticket ${ticket}, unidade ${unidade}.`);
       saidas.set(id_saida, { id_saida, id_ped, id_material, unidade, quantidade, valor_liquido: Number(value) });
-    }
   }
   return [...saidas.values()];
 }
