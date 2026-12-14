@@ -22,6 +22,7 @@ const normalizeStatus = (value: unknown) => {
 };
 
 export default function PedidoForm({ pedido, onSuccess }: PedidoFormProps) {
+  const imported = pedido?.importado === true;
   const [formData, setFormData] = useState({
     dataPedido: "",
     cliente: "",
@@ -124,13 +125,13 @@ export default function PedidoForm({ pedido, onSuccess }: PedidoFormProps) {
         <label>Nº Pedido *</label>
         <Input name="pedido" value={formData.pedido} onChange={handleChange} disabled={Boolean(pedido)} />
         <label>Data Pedido</label>
-        <Input name="dataPedido" value={formData.dataPedido} onChange={handleChange} />
+        <Input readOnly={imported} name="dataPedido" value={formData.dataPedido} onChange={handleChange} />
 
         <label>Cliente *</label>
-        <Input name="cliente" value={formData.cliente} onChange={handleChange} className="span-3" />
+        <Input readOnly={imported} name="cliente" value={formData.cliente} onChange={handleChange} className="span-3" />
 
         <label>Situação</label>
-        <Input name="situacao" value={formData.situacao} onChange={handleChange} />
+        <Input readOnly={imported} name="situacao" value={formData.situacao} onChange={handleChange} />
         <label>Prioridade</label>
         <Select value={formData.prioridade} onValueChange={(value) => setSelect("prioridade", value)}>
           <SelectTrigger><SelectValue /></SelectTrigger>
@@ -141,29 +142,29 @@ export default function PedidoForm({ pedido, onSuccess }: PedidoFormProps) {
         </Select>
 
         <label>Qtde Total</label>
-        <Input name="qtde" value={formData.qtde} onChange={handleChange} />
+        <Input readOnly={imported} name="qtde" value={formData.qtde} onChange={handleChange} />
         <label>Valor Unit (R$)</label>
-        <Input name="valorUnit" value={formData.valorUnit} onChange={handleChange} />
+        <Input readOnly={imported} name="valorUnit" value={formData.valorUnit} onChange={handleChange} />
 
         <label>Total Pedido (R$)</label>
-        <Input name="totalPedido" value={formData.totalPedido} onChange={handleChange} />
+        <Input readOnly={imported} name="totalPedido" value={formData.totalPedido} onChange={handleChange} />
         <label>Saldo (R$)</label>
-        <Input name="saldo" value={formData.saldo} onChange={handleChange} />
+        <Input readOnly={imported} name="saldo" value={formData.saldo} onChange={handleChange} />
 
         <label>Qtde A Granel</label>
-        <Input name="qtdeGranel" value={formData.qtdeGranel} onChange={handleChange} />
+        <Input readOnly={imported} name="qtdeGranel" value={formData.qtdeGranel} onChange={handleChange} />
         <label>Qtde Tap Fácil</label>
-        <Input name="qtdeTapFacil" value={formData.qtdeTapFacil} onChange={handleChange} />
+        <Input readOnly={imported} name="qtdeTapFacil" value={formData.qtdeTapFacil} onChange={handleChange} />
 
         <label>Status</label>
-        <Select value={formData.status} onValueChange={(value) => setSelect("status", value)}>
+        {imported ? <Input readOnly value={pedido.status ?? ""} /> : <Select value={formData.status} onValueChange={(value) => setSelect("status", value)}>
           <SelectTrigger><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="PENDENTE">PENDENTE</SelectItem>
             <SelectItem value={STATUS_SAIDA_OK}>{STATUS_SAIDA_OK}</SelectItem>
             <SelectItem value="CANCELADO">CANCELADO</SelectItem>
           </SelectContent>
-        </Select>
+        </Select>}
         <label>Data Entrega</label>
         <Input name="dataEntrega" value={formData.dataEntrega} onChange={handleChange} />
 

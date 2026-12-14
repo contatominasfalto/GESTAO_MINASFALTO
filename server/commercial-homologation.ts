@@ -225,58 +225,85 @@ export async function setHomologationAccountPermissions(id: number, entries: Per
   }
 }
 
-type CommercialFilter = { status?: string; cliente?: string; pedido?: string; search?: string };
+type CommercialFilter = { status?: string; prioridade?: string; cliente?: string; pedido?: string; search?: string };
 
-export async function listHomologationOrders(filters?: CommercialFilter) {
-  const { rows } = await getPool().query<{
+export type CommercialOrderData = {
+  dataPedido?: string; cliente: string; pedido: string; situacao?: string;
+  qtde?: number; valorUnit?: number; totalPedido?: number; saldo?: number;
+  percentual?: number; prioridade?: string; qtdeGranel?: number; qtdeTapFacil?: number;
+  status?: string; dataEntrega?: string; observacoes?: string;
+};
+
+export async function listHomologationOrders(filters?: CommercialFilter, exactId?: string, db: Pick<PoolClient, "query"> = getPool()) {
+  const { rows } = await db.query<{
     pedido: string;
     dataPedido: string | null;
     cliente: string | null;
-    status: string;
-    sacos: string;
-    toneladas: string;
+    status: string | null;
+    sacos: string | null;
+    toneladas: string | null;
     totalPedido: string | null;
     saldoTapFacil: string | null;
     saldoGranel: string | null;
     saldo: string | null;
-    pendente: boolean;
+    pendente: boolean | null;
+    importado: boolean;
+    dados: Partial<CommercialOrderData> | null;
   }>(
-    `SELECT id_pedido AS pedido, data_pedido AS "dataPedido", cliente, situacao AS status,
-       sacos, toneladas, valor_pedido AS "totalPedido", saldo_sacos AS "saldoTapFacil",
-       saldo_toneladas AS "saldoGranel", saldo_valor AS saldo, pendente
-     FROM crti_homologacao.comercial_saldos
-     WHERE ($1::text IS NULL OR situacao = $1)
-       AND ($2::text IS NULL OR strpos(lower(id_pedido), lower($2)) > 0
-         OR strpos(lower(coalesce(cliente, '')), lower($2)) > 0)
-       AND ($3::text IS NULL OR strpos(lower(coalesce(cliente, '')), lower($3)) > 0)
-       AND ($4::text IS NULL OR strpos(lower(id_pedido), lower($4)) > 0)
-     ORDER BY data_pedido DESC NULLS LAST, id_pedido`,
-    [filters?.status && filters.status !== "TODOS" ? filters.status : null,
-      filters?.search || null, filters?.cliente || null, filters?.pedido || null]
+    `SELECT coalesce(s.id_pedido, o.id_pedido) AS pedido, s.data_pedido AS "dataPedido",
+       s.cliente, s.situacao AS status, s.sacos, s.toneladas, s.valor_pedido AS "totalPedido",
+       s.saldo_sacos AS "saldoTapFacil", s.saldo_toneladas AS "saldoGranel",
+       s.saldo_valor AS saldo, s.pendente, s.id_pedido IS NOT NULL AS importado, o.dados
+     FROM (SELECT * FROM crti_homologacao.comercial_saldos WHERE $1::text IS NULL OR id_pedido = $1) s
+     FULL JOIN (SELECT * FROM crti_homologacao.comercial_pedidos_operacionais WHERE $1::text IS NULL OR id_pedido = $1) o USING (id_pedido)
+     WHERE (s.id_pedido IS NOT NULL OR o.manual)
+       AND (o.excluido_em IS NULL OR (s.id_pedido IS NOT NULL AND EXISTS (
+         SELECT 1 FROM crti_homologacao.comercial_cargas c
+         WHERE c.coletado_em > coalesce(o.carga_na_exclusao, '-infinity'::timestamptz)
+           AND c.carregado_em > o.excluido_em
+       )))`,
+    [exactId ?? null]
   );
-  return rows.map(row => ({
-    id: row.pedido,
-    pedido: row.pedido,
-    dataPedido: row.dataPedido?.replace(/^(\d{4})-(\d{2})-(\d{2})$/, "$3/$2/$1") ?? "",
-    cliente: row.cliente ?? "",
-    status: row.status,
-    situacao: row.status,
-    prioridade: null,
-    qtde: null,
-    qtdeTapFacil: row.sacos,
-    qtdeGranel: row.toneladas,
-    totalPedido: row.totalPedido,
-    saldo: row.saldo,
-    saldoTapFacil: row.saldoTapFacil,
-    saldoGranel: row.saldoGranel,
-    pendente: row.pendente,
-    dataEntrega: null,
-  }));
+  const match = (value: string, filter?: string) => !filter || value.toLowerCase().includes(filter.toLowerCase());
+  return rows.map(row => {
+    const data = row.dados ?? {};
+    const status = row.status ?? data.status ?? "PENDENTE";
+    return {
+      id: row.pedido,
+      pedido: row.pedido,
+      importado: row.importado,
+      dataPedido: row.dataPedido?.replace(/^(\d{4})-(\d{2})-(\d{2})$/, "$3/$2/$1") ?? data.dataPedido ?? "",
+      cliente: row.cliente ?? data.cliente ?? "",
+      status,
+      situacao: row.status ?? data.situacao ?? status,
+      prioridade: data.prioridade ?? "NORMAL",
+      qtde: row.importado ? null : data.qtde ?? null,
+      valorUnit: row.importado ? null : data.valorUnit ?? null,
+      qtdeTapFacil: row.sacos ?? data.qtdeTapFacil ?? 0,
+      qtdeGranel: row.toneladas ?? data.qtdeGranel ?? 0,
+      totalPedido: row.importado ? row.totalPedido : data.totalPedido ?? null,
+      saldo: row.importado ? row.saldo : data.saldo ?? null,
+      saldoTapFacil: row.saldoTapFacil,
+      saldoGranel: row.saldoGranel,
+      pendente: row.pendente ?? status === "PENDENTE",
+      percentual: data.percentual ?? null,
+      dataEntrega: data.dataEntrega ?? "",
+      observacoes: data.observacoes ?? "",
+    };
+  }).filter(row =>
+    (!filters?.status || filters.status === "TODOS" || row.status === filters.status) &&
+    (!filters?.prioridade || filters.prioridade === "TODOS" || row.prioridade === filters.prioridade) &&
+    match(row.cliente, filters?.cliente) && match(row.pedido, filters?.pedido) &&
+    (match(row.cliente, filters?.search) || match(row.pedido, filters?.search))
+  );
 }
 
 export async function getHomologationStatuses() {
   const { rows } = await getPool().query<{ situacao: string }>(
-    "SELECT DISTINCT situacao FROM crti_homologacao.comercial_itens ORDER BY situacao"
+    `SELECT situacao FROM crti_homologacao.comercial_itens
+     UNION SELECT coalesce(dados->>'status', 'PENDENTE')
+     FROM crti_homologacao.comercial_pedidos_operacionais WHERE manual
+     ORDER BY situacao`
   );
   return rows.map(row => row.situacao);
 }

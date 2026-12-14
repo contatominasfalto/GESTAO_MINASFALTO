@@ -1,3 +1,4 @@
+import { createCommercialOrder, deleteCommercialOrder, getCommercialOrder, listCommercialOrderEvents, registerCommercialContact, updateCommercialOrder } from "./commercial-order-operations";
 import { licitacaoItensSchema } from "../shared/licitacao-itens";
 import { COOKIE_NAME } from "@shared/const";
 import { getSessionCookieOptions } from "./_core/cookies";
@@ -204,8 +205,16 @@ const pedidoSchema = z
       .optional(),
   });
 
+const pedidoIdSchema = z.union([z.number().int().positive(), z.string().trim().min(1).max(100)]);
+
+function legacyPedidoId(id: string | number) {
+  const value = Number(id);
+  if (!Number.isSafeInteger(value) || value < 1) throw new TRPCError({ code: "BAD_REQUEST" });
+  return value;
+}
+
 const contatoSchema = z.object({
-  pedidoId: z.number(),
+  pedidoId: pedidoIdSchema,
   pedidoNum: z.string(),
   tipo: z.enum(["Ligação", "E-mail", "WhatsApp", "Visita", "Outro"]),
   descricao: z.string(),
@@ -756,15 +765,17 @@ export const appRouter = router({
         return isCommercialHomologation() ? listHomologationOrders(input) : db.listPedidos(input);
       }),
 
-    getById: protectedProcedure.input(z.number()).query(async ({ input }) => {
-      const pedido = await db.getPedidoById(input);
+    getById: protectedProcedure.input(pedidoIdSchema).query(async ({ input }) => {
+      if (isCommercialHomologation()) return getCommercialOrder(input);
+      const pedido = await db.getPedidoById(legacyPedidoId(input));
       if (!pedido) throw new TRPCError({ code: "NOT_FOUND" });
       return pedido;
     }),
 
     create: protectedProcedure
       .input(pedidoSchema)
-      .mutation(async ({ input }) => {
+      .mutation(async ({ input, ctx }) => {
+        if (isCommercialHomologation()) return createCommercialOrder(input, ctx.user.name || "Sistema");
         // Verificar se pedido já existe
         const existing = await db.getPedidoByNumber(input.pedido);
         if (existing) {
@@ -787,17 +798,21 @@ export const appRouter = router({
     update: protectedProcedure
       .input(
         z.object({
-          id: z.number(),
+          id: pedidoIdSchema,
           data: pedidoSchema,
         })
       )
       .mutation(async ({ input, ctx }) => {
         const usuario = ctx.user?.name || "Sistema";
-        return db.updatePedido(input.id, input.data, usuario);
+        return isCommercialHomologation()
+          ? updateCommercialOrder(input.id, input.data, usuario)
+          : db.updatePedido(legacyPedidoId(input.id), input.data, usuario);
       }),
 
-    delete: protectedProcedure.input(z.number()).mutation(async ({ input }) => {
-      return db.deletePedido(input);
+    delete: protectedProcedure.input(pedidoIdSchema).mutation(async ({ input, ctx }) => {
+      return isCommercialHomologation()
+        ? deleteCommercialOrder(input, ctx.user.name || "Sistema")
+        : db.deletePedido(legacyPedidoId(input));
     }),
 
     importCSV: protectedProcedure
@@ -842,17 +857,22 @@ export const appRouter = router({
   // ─────────────────────────────────────────────
   contatos: router({
     listByPedido: protectedProcedure
-      .input(z.number())
+      .input(pedidoIdSchema)
       .query(async ({ input }) => {
-        return db.listContatosByPedido(input);
+        return isCommercialHomologation() ? listCommercialOrderEvents(input, "contato") : db.listContatosByPedido(legacyPedidoId(input));
       }),
 
     create: protectedProcedure
       .input(contatoSchema)
       .mutation(async ({ input, ctx }) => {
         const usuario = ctx.user?.name || "Sistema";
+        if (isCommercialHomologation()) {
+          if (input.novoStatus) await accessDb.assertPermission(ctx.user, "comercial", "update");
+          return registerCommercialContact(input, usuario);
+        }
         return db.createContato({
           ...input,
+          pedidoId: legacyPedidoId(input.pedidoId),
           usuario,
         });
       }),
@@ -863,9 +883,9 @@ export const appRouter = router({
   // ─────────────────────────────────────────────
   historico: router({
     listByPedido: protectedProcedure
-      .input(z.number())
+      .input(pedidoIdSchema)
       .query(async ({ input }) => {
-        return db.listHistoricoByPedido(input);
+        return isCommercialHomologation() ? listCommercialOrderEvents(input, "alteracao") : db.listHistoricoByPedido(legacyPedidoId(input));
       }),
   }),
 

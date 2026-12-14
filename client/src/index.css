@@ -865,6 +865,22 @@ table :is(th, td) :where(a, button, input, select, textarea, label, span, strong
 .desktop-table th:nth-child(10), .desktop-table td:nth-child(10) { width: 124px; text-align: right; }
 .desktop-table th:nth-child(11), .desktop-table td:nth-child(11) { width: 120px; text-align: center; }
 
+.commercial-homologation-table {
+  min-width: 1440px;
+}
+
+.commercial-homologation-table th {
+  padding: 3px 6px;
+  overflow-wrap: normal;
+}
+
+.commercial-homologation-table th:nth-child(3), .commercial-homologation-table td:nth-child(3) { width: 216px; }
+.commercial-homologation-table th:nth-child(9), .commercial-homologation-table td:nth-child(9),
+.commercial-homologation-table th:nth-child(10), .commercial-homologation-table td:nth-child(10) { width: 118px; text-align: right; }
+.commercial-homologation-table th:nth-child(11), .commercial-homologation-table td:nth-child(11),
+.commercial-homologation-table th:nth-child(12), .commercial-homologation-table td:nth-child(12) { width: 128px; text-align: right; }
+.commercial-homologation-table th:nth-child(13), .commercial-homologation-table td:nth-child(13) { width: 110px; text-align: center; }
+
 .desktop-client {
   text-transform: uppercase;
 }

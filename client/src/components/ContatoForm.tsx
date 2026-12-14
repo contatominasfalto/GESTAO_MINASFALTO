@@ -18,8 +18,8 @@ export default function ContatoForm({ pedido, onSuccess }: ContatoFormProps) {
   const { mutate: createContato, isPending } = trpc.contatos.create.useMutation({
     onSuccess: async () => {
       await Promise.all([
-        utils.contatos.listByPedido.invalidate(Number(pedido.id)),
-        utils.historico.listByPedido.invalidate(Number(pedido.id)),
+        utils.contatos.listByPedido.invalidate(pedido.id),
+        utils.historico.listByPedido.invalidate(pedido.id),
         utils.pedidos.list.invalidate(),
       ]);
       toast.success("Contato registrado com sucesso!");
@@ -36,7 +36,7 @@ export default function ContatoForm({ pedido, onSuccess }: ContatoFormProps) {
     }
 
     createContato({
-      pedidoId: Number(pedido.id),
+      pedidoId: pedido.id,
       pedidoNum: String(pedido.pedido ?? ""),
       tipo: tipo as any,
       descricao,
@@ -61,6 +61,7 @@ export default function ContatoForm({ pedido, onSuccess }: ContatoFormProps) {
       <label>Descrição do Contato:</label>
       <Textarea value={descricao} onChange={(event) => setDescricao(event.target.value)} className="desktop-textarea contato-textarea" />
 
+      {pedido.importado !== true && <>
       <label>Atualizar Status do Pedido (opcional):</label>
       <Select value={status} onValueChange={setStatus}>
         <SelectTrigger><SelectValue /></SelectTrigger>
@@ -71,6 +72,7 @@ export default function ContatoForm({ pedido, onSuccess }: ContatoFormProps) {
           <SelectItem value="CANCELADO">CANCELADO</SelectItem>
         </SelectContent>
       </Select>
+      </>}
 
       <div className="desktop-form-actions">
         <button type="button" className="desktop-cancel" onClick={() => onSuccess?.()}>× Cancelar</button>

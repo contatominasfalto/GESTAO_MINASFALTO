@@ -158,6 +158,7 @@ export default function Dashboard() {
   const { data: ultimaAtualizacao } = trpc.crti.ultimaAtualizacao.useQuery();
 
   const { mutate: deletePedido, isPending: isDeletingPedido } = trpc.pedidos.delete.useMutation({
+    onError: error => toast.error(error.message),
     onSuccess: () => {
       setDeleteTarget(null);
       setSelectedPedido(null);
@@ -368,19 +369,19 @@ export default function Dashboard() {
       </header>
 
       <nav className="desktop-toolbar">
-        <button className="desk-action action-new" onClick={() => setIsNewPedidoOpen(true)} disabled={homologation}>
+        <button className="desk-action action-new" onClick={() => setIsNewPedidoOpen(true)} disabled={!permissions.can("comercial", "create")}>
           <X size={14} /> Novo Pedido
         </button>
-        <button className="desk-action action-edit" onClick={openEdit} disabled={homologation || !currentPedido}>
+        <button className="desk-action action-edit" onClick={openEdit} disabled={!permissions.can("comercial", "update") || !currentPedido}>
           <Edit2 size={13} /> Editar
         </button>
-        <button className="desk-action action-contact" onClick={openContato} disabled={homologation || !currentPedido}>
+        <button className="desk-action action-contact" onClick={openContato} disabled={!permissions.can("comercial", "create") || !currentPedido}>
           <Phone size={13} /> Registrar Contato
         </button>
-        <button className="desk-action action-history" onClick={openHistorico} disabled={homologation || !currentPedido}>
+        <button className="desk-action action-history" onClick={openHistorico} disabled={!permissions.can("comercial", "read") || !currentPedido}>
           <FileText size={13} /> Histórico
         </button>
-        <button className="desk-action action-delete" onClick={openDelete} disabled={homologation || !currentPedido}>
+        <button className="desk-action action-delete" onClick={openDelete} disabled={!permissions.can("comercial", "delete") || !currentPedido}>
           <Trash2 size={13} /> Excluir
         </button>
         <button className="desk-action action-stock" onClick={() => navigate("/estoque")}
@@ -403,7 +404,7 @@ export default function Dashboard() {
         </Select>
 
         <label>Prioridade:</label>
-        <Select value={prioridadeFilter} onValueChange={setPrioridadeFilter} disabled={homologation}>
+        <Select value={prioridadeFilter} onValueChange={setPrioridadeFilter}>
           <SelectTrigger className="desktop-select">
             <SelectValue />
           </SelectTrigger>
@@ -437,7 +438,7 @@ export default function Dashboard() {
           aria-label="Pedidos do painel comercial"
           onKeyDown={handlePedidosTableKeyDown}
         >
-          <table className="desktop-table">
+          <table className={homologation ? "desktop-table commercial-homologation-table" : "desktop-table"}>
             <thead onClick={handleHeaderSort}>
               <tr>
                 {columns.map(column => <th key={column.key}>{column.label}</th>)}
@@ -467,7 +468,7 @@ export default function Dashboard() {
                       className={selected ? "selected" : ""}
                       onClick={() => setSelectedPedido(pedido)}
                       onDoubleClick={() => {
-                        if (homologation) return;
+                        if (!permissions.can("comercial", "update")) return;
                         setSelectedPedido(pedido);
                         setIsEditPedidoOpen(true);
                       }}
@@ -479,8 +480,8 @@ export default function Dashboard() {
                         {!homologation && formatStatus(pedido.status) === "PENDENTE" ? <span className="status-dot" /> : null}
                         {homologation ? pedido.status : formatStatus(pedido.status)}
                       </td>
-                      <td>{homologation ? "—" : formatPrioridade(pedido.prioridade)}</td>
-                      <td className="num">{homologation ? "—" : formatDecimal(pedido.qtde)}</td>
+                      <td>{formatPrioridade(pedido.prioridade)}</td>
+                      <td className="num">{homologation && pedido.qtde == null ? "—" : formatDecimal(pedido.qtde)}</td>
                       <td className="num">{formatDecimal(pedido.qtdeTapFacil)}</td>
                       <td className="num">{formatDecimal(pedido.qtdeGranel, 3)}</td>
                       {homologation && <>
@@ -654,33 +655,14 @@ export default function Dashboard() {
         </DialogContent>
       </Dialog>
 
-      <Dialog open={false && Boolean(deleteTarget)} onOpenChange={(open) => !open && setDeleteTarget(null)}>
-        <DialogContent className="desktop-dialog confirm-window">
-          <DialogHeader>
-            <DialogTitle>Confirmar Exclusão</DialogTitle>
-            <DialogDescription>Esta ação não pode ser desfeita.</DialogDescription>
-          </DialogHeader>
-          <div className="desktop-confirm">
-            <div className="warning-icon">!</div>
-            <p>
-              Deseja excluir o pedido {deleteTarget?.pedido} — {deleteTarget?.cliente}?
-            </p>
-          </div>
-          <div className="desktop-confirm-actions">
-            <button onClick={() => deletePedido(deleteTarget.id)}>Sim</button>
-            <button onClick={() => setDeleteTarget(null)}>Não</button>
-          </div>
-        </DialogContent>
-      </Dialog>
-
       <SapDoubleConfirmDialog
         open={Boolean(deleteTarget)}
         onOpenChange={(open) => {
           if (!open) setDeleteTarget(null);
         }}
         title="Confirmar exclusão de pedido"
-        description="Esta ação vai excluir o pedido selecionado do painel comercial."
-        finalDescription="Confirmação final: depois de continuar, o pedido será excluído."
+        description={homologation ? "O pedido sai do painel e o histórico fica salvo." : "Esta ação vai excluir o pedido selecionado do painel comercial."}
+        finalDescription={homologation && deleteTarget?.importado ? "Se o CRTI trouxer o pedido em uma nova carga, ele voltará com os registros salvos." : "Confirmação final: depois de continuar, o pedido será excluído."}
         details={[
           { label: "Pedido", value: deleteTarget?.pedido ?? "-" },
           { label: "Cliente", value: deleteTarget?.cliente ?? "-" },
