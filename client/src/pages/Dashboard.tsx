@@ -10,7 +10,7 @@ import CSVImportForm from "@/components/CSVImportForm";
 import HistoricoModal from "@/components/HistoricoModal";
 import PedidoForm from "@/components/PedidoForm";
 import SapDoubleConfirmDialog from "@/components/SapDoubleConfirmDialog";
-import { ArrowLeft, Edit2, FileText, ListTodo, Phone, RefreshCw, Save, Search, Trash2, Warehouse, X } from "lucide-react";
+import { ArrowLeft, Edit2, FileText, ListTodo, Phone, Save, Search, Trash2, Warehouse, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import { toast } from "sonner";
@@ -79,17 +79,9 @@ export default function Dashboard() {
   const [, navigate] = useLocation();
   const { user } = useAuth();
   const permissions = usePermissions();
-  const utils = trpc.useUtils();
   const [searchTerm, setSearchTerm] = useState("");
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
-  useEffect(() => {
-    const timer = window.setTimeout(() => {
-      setSearch(searchTerm.trim());
-      setPage(1);
-    }, 250);
-    return () => window.clearTimeout(timer);
-  }, [searchTerm]);
   const [statusFilter, setStatusFilter] = useState("TODOS");
   const [prioridadeFilter, setPrioridadeFilter] = useState("TODOS");
   const [selectedPedido, setSelectedPedido] = useState<any>(null);
@@ -150,30 +142,13 @@ export default function Dashboard() {
     },
   });
 
-  const { mutate: sincronizarCrti, isPending: isSyncingCrti } = trpc.crti.sincronizacaoCompleta.useMutation({
-    onSuccess: (data) => {
-      const aprovados = data.aprovados;
-      const concluidos = data.concluidos;
-      const hasFailure = !aprovados.sucesso || !concluidos.sucesso;
-
-      if (hasFailure) {
-        const mensagem = !aprovados.sucesso
-          ? aprovados.mensagem || "falha nos aprovados"
-          : concluidos.mensagem || "falha nos concluidos";
-        toast.error(`CRTI: ${mensagem}`);
-        return;
-      }
-
-      toast.success(
-        `CRTI: ${aprovados.pedidosImportados} aprovados importados, ${concluidos.pedidosAtualizados} concluídos atualizados`
-      );
-    },
-    onError: (error) => toast.error(`Erro ao sincronizar CRTI: ${error.message}`),
-    onSettled: () => {
-      refetch();
-      void utils.crti.ultimaAtualizacao.invalidate();
-    },
-  });
+  const searchOrders = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const term = searchTerm.trim().replace(/\s+/g, " ");
+    changePage(1);
+    setSearch(term);
+    if (term === search && page === 1) void refetch();
+  };
 
   const currentPedido = visiblePedidos.find(pedido => pedido.id === selectedPedido?.id) ?? visiblePedidos[0] ?? null;
   const activities = trpc.pedidos.atividades.list.useQuery(undefined, { enabled: isActivitiesOpen });
@@ -359,7 +334,7 @@ export default function Dashboard() {
         </button>
       </nav>
 
-      <section className="desktop-filters">
+      <form className="desktop-filters" onSubmit={searchOrders}>
         <label>Status:</label>
         <Select value={statusFilter} onValueChange={value => { setStatusFilter(value); changePage(1); }}>
           <SelectTrigger className="desktop-select">
@@ -384,19 +359,27 @@ export default function Dashboard() {
           </SelectContent>
         </Select>
 
-        <label className="desktop-search-label">
+        <label className="desktop-search-label" htmlFor="commercial-order-search">
           <Search size={13} /> Buscar:
         </label>
         <Input
+          id="commercial-order-search"
+          maxLength={250}
           value={searchTerm}
           onChange={(event) => setSearchTerm(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+              event.preventDefault();
+              event.currentTarget.form?.requestSubmit();
+            }
+          }}
           className="desktop-search"
         />
 
-        <button className="desktop-refresh" onClick={() => homologation ? void refetch() : sincronizarCrti({ dias: 120 })} disabled={isSyncingCrti}>
-          <RefreshCw size={13} /> {isSyncingCrti ? "Sincronizando..." : "Atualizar"}
+        <button type="submit" className="desktop-refresh">
+          <Search size={13} /> Pesquisar
         </button>
-      </section>
+      </form>
 
       <main className="desktop-grid-frame">
         <div

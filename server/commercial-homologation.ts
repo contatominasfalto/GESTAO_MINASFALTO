@@ -265,14 +265,47 @@ const commercialOrdersSql =
            AND c.carregado_em > o.excluido_em
        )))`;
 
+function commercialText(expression: string) {
+  return `translate(lower(${expression}), 'áàãâäéèêëíìîïóòôõöúùûüç', 'aaaaaeeeeiiiiooooouuuuc')`;
+}
+
+function commercialSearchDate(expression: string) {
+  const iso = commercialDateKey(expression);
+  return `concat_ws(' ', ${expression}, ${iso}, substr((${iso}), 9, 2) || '/' || substr((${iso}), 6, 2) || '/' || left((${iso}), 4))`;
+}
+
+function commercialSearchNumber(expression: string, decimals: 0 | 2 | 3) {
+  const mask = "FM999,999,999,999,990" + (decimals ? "." + "0".repeat(decimals) : "");
+  const formatted = `translate(to_char(${expression}, '${mask}'), '.,', ',.')`;
+  return `concat_ws(' ', (${expression})::text, ${decimals === 2 ? `'R$ ' || ${formatted}` : formatted})`;
+}
+
+const commercialSearchFields = [
+  "pedido",
+  commercialSearchDate(`coalesce("dataPedido", dados->>'dataPedido')`),
+  "coalesce(cliente, dados->>'cliente', '')",
+  "replace(coalesce(status, dados->>'status', 'PENDENTE'), '_', ' ')",
+  "coalesce(status, dados->>'status', 'PENDENTE')",
+  "coalesce(dados->>'prioridade', 'NORMAL')",
+  commercialSearchNumber("CASE WHEN NOT importado THEN (dados->>'qtde')::numeric END", 0),
+  commercialSearchNumber("coalesce(sacos, (dados->>'qtdeTapFacil')::numeric, 0)", 0),
+  commercialSearchNumber("coalesce(toneladas, (dados->>'qtdeGranel')::numeric, 0)", 3),
+  commercialSearchNumber('"saldoTapFacil"', 0),
+  commercialSearchNumber('"saldoGranel"', 3),
+  "CASE WHEN \"saldoTapFacil\" IS NULL OR \"saldoGranel\" IS NULL THEN 'A conferir' END",
+  commercialSearchNumber(`CASE WHEN importado THEN "totalPedido" ELSE (dados->>'totalPedido')::numeric END`, 2),
+  commercialSearchNumber("CASE WHEN importado THEN saldo ELSE (dados->>'saldo')::numeric END", 2),
+  commercialSearchDate("dados->>'dataEntrega'"),
+];
+
 const commercialOrdersFilteredSql = `
   SELECT * FROM (${commercialOrdersSql}) pedidos
   WHERE ($2::text IS NULL OR coalesce(status, dados->>'status', 'PENDENTE') = $2)
     AND ($3::text IS NULL OR coalesce(dados->>'prioridade', 'NORMAL') = $3)
     AND ($4::text IS NULL OR strpos(lower(coalesce(cliente, dados->>'cliente', '')), lower($4)) > 0)
     AND ($5::text IS NULL OR strpos(lower(pedido), lower($5)) > 0)
-    AND ($6::text IS NULL OR strpos(lower(pedido), lower($6)) > 0
-      OR strpos(lower(coalesce(cliente, dados->>'cliente', '')), lower($6)) > 0)
+    AND ($6::text IS NULL OR strpos(${commercialText(`concat_ws(' ', ${commercialSearchFields.join(", ")})`)},
+      ${commercialText("$6::text")}) > 0)
 `;
 
 function commercialOrderParams(filters?: CommercialFilter, exactId?: string) {

@@ -1,6 +1,6 @@
 import { COMMERCIAL_PAGE_SIZE, type CommercialPage } from "../shared/commercial-orders";
 import { resumirLicitacaoItens, type LicitacaoItem } from "../shared/licitacao-itens";
-import { eq, and, or, like, desc, asc, isNull, isNotNull, count, sql } from "drizzle-orm";
+import { eq, and, or, like, desc, asc, isNull, isNotNull, count, sql, type SQLWrapper } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
 import mysql from "mysql2/promise";
 import { Client, type ClientConfig } from "pg";
@@ -380,7 +380,15 @@ async function readPedidos(filters?: PedidoListFilters, paging?: CommercialPage)
       const matchesStatus = !filters?.status || filters.status === "TODOS" || normalizeStatus(pedido.status) === filters.status;
       const matchesPrioridade = !filters?.prioridade || filters.prioridade === "TODOS" || normalizePrioridade(pedido.prioridade) === filters.prioridade;
       const search = filters?.search?.toLowerCase();
-      const matchesSearch = !search || pedido.pedido.toLowerCase().includes(search) || pedido.cliente.toLowerCase().includes(search);
+      const matchesSearch = !search || (paging ? [
+        pedido.pedido, pedido.dataPedido, pedido.cliente, normalizeStatus(pedido.status),
+        normalizePrioridade(pedido.prioridade), pedido.qtde, pedido.qtdeTapFacil, pedido.qtdeGranel,
+        pedido.totalPedido, pedido.saldo, pedido.dataEntrega,
+        ...[pedido.qtde, pedido.qtdeTapFacil, pedido.qtdeGranel, pedido.totalPedido, pedido.saldo].map(value =>
+          Number(value ?? 0).toLocaleString("pt-BR", { maximumFractionDigits: 3 })),
+      ].join(" ").toLowerCase().includes(search) : (
+        pedido.pedido.toLowerCase().includes(search) || pedido.cliente.toLowerCase().includes(search)
+      ));
       return matchesStatus && matchesPrioridade && matchesSearch &&
         (!filters?.pedido || pedido.pedido.toLowerCase().includes(filters.pedido.toLowerCase())) &&
         (!filters?.cliente || pedido.cliente.toLowerCase().includes(filters.cliente.toLowerCase()));
@@ -431,7 +439,21 @@ async function readPedidos(filters?: PedidoListFilters, paging?: CommercialPage)
     conditions.push(like(pedidos.pedido, `%${filters.pedido}%`));
   }
 
-  if (filters?.search) {
+  if (filters?.search && paging) {
+    const formattedNumber = (field: SQLWrapper, decimals: number) => sql`FORMAT(COALESCE(${field}, 0), ${decimals}, 'pt_BR')`;
+    const formattedDate = (field: typeof pedidos.dataPedido | typeof pedidos.dataEntrega) =>
+      sql`CASE WHEN ${field} REGEXP '^[0-9]{4}-[0-9]{2}-[0-9]{2}' THEN CONCAT(SUBSTRING(${field},9,2), '/', SUBSTRING(${field},6,2), '/', LEFT(${field},4))
+        WHEN ${field} REGEXP '^[0-9]{2}/[0-9]{2}/[0-9]{4}$' THEN CONCAT(RIGHT(${field},4), '-', SUBSTRING(${field},4,2), '-', LEFT(${field},2)) END`;
+    conditions.push(sql`LOCATE(LOWER(${filters.search}), LOWER(CONCAT_WS(' ',
+      ${pedidos.pedido}, ${pedidos.dataPedido}, ${formattedDate(pedidos.dataPedido)}, ${pedidos.cliente},
+      COALESCE(NULLIF(${pedidos.status}, ''), 'PENDENTE'), COALESCE(${pedidos.prioridade}, 'NORMAL'),
+      ${pedidos.qtde}, ${formattedNumber(pedidos.qtde, 0)}, ${pedidos.qtdeTapFacil}, ${formattedNumber(pedidos.qtdeTapFacil, 0)},
+      ${pedidos.qtdeGranel}, ${formattedNumber(pedidos.qtdeGranel, 3)},
+      ${pedidos.totalPedido}, CONCAT('R$ ', ${formattedNumber(pedidos.totalPedido, 2)}),
+      ${pedidos.saldo}, CONCAT('R$ ', ${formattedNumber(pedidos.saldo, 2)}),
+      ${pedidos.dataEntrega}, ${formattedDate(pedidos.dataEntrega)}
+    ))) > 0`);
+  } else if (filters?.search) {
     conditions.push(
       or(
         like(pedidos.pedido, `%${filters.search}%`),
