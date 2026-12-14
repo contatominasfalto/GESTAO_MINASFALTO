@@ -104,6 +104,9 @@ async function main() {
       throw new Error("A coleta é anterior à última carga ou diverge no mesmo horário.");
     }
     let changed = 0;
+    let changedOutputs = 0;
+    let removedOutputs = 0;
+    let removedItems = 0;
     for (let offset = 0; offset < rows.length; offset += 1000) {
       const { rowCount } = await client.query(
         `INSERT INTO crti_homologacao.comercial_itens AS atual
@@ -129,19 +132,19 @@ async function main() {
             unidade text, quantidade numeric, valor_liquido numeric)`, [JSON.stringify(saidas.slice(offset, offset + 1000))]);
       }
       await client.query(`CREATE UNIQUE INDEX ON novas_saidas (id_saida)`);
-      await client.query(`INSERT INTO crti_homologacao.comercial_saidas AS atual
+      ({ rowCount: changedOutputs } = await client.query(`INSERT INTO crti_homologacao.comercial_saidas AS atual
         SELECT * FROM novas_saidas
         ON CONFLICT (id_saida) DO UPDATE SET
           id_pedido = excluded.id_pedido, id_material = excluded.id_material, unidade = excluded.unidade,
           quantidade = excluded.quantidade, valor_liquido = excluded.valor_liquido
-        WHERE atual IS DISTINCT FROM excluded`);
-      await client.query(`DELETE FROM crti_homologacao.comercial_saidas s
-        WHERE NOT EXISTS (SELECT 1 FROM novas_saidas n WHERE n.id_saida = s.id_saida)`);
-      await client.query(`DELETE FROM crti_homologacao.comercial_itens
+        WHERE atual IS DISTINCT FROM excluded`));
+      ({ rowCount: removedOutputs } = await client.query(`DELETE FROM crti_homologacao.comercial_saidas s
+        WHERE NOT EXISTS (SELECT 1 FROM novas_saidas n WHERE n.id_saida = s.id_saida)`));
+      ({ rowCount: removedItems } = await client.query(`DELETE FROM crti_homologacao.comercial_itens
         WHERE NOT EXISTS (
           SELECT 1 FROM unnest($1::text[], $2::text[]) AS n(id_pedido,id_item)
           WHERE n.id_pedido = comercial_itens.id_pedido AND n.id_item = comercial_itens.id_item
-        )`, [rows.map(row => String(row.id_ped)), rows.map(row => String(row.id_item_pedido))]);
+        )`, [rows.map(row => String(row.id_ped)), rows.map(row => String(row.id_item_pedido))]));
       await client.query(
         "INSERT INTO crti_homologacao.comercial_cargas (coletado_em, sha256, itens, itens_alterados, saidas_validadas) VALUES ($1, $2, $3, $4, true)",
         [collectedAt, checksum, expected, changed]
@@ -153,7 +156,10 @@ async function main() {
       );
     }
     await client.query("COMMIT");
-    console.log(JSON.stringify({ itensInseridosOuAlterados: changed }));
+    console.log(JSON.stringify({
+      itensInseridosOuAlterados: changed, itensRemovidos: removedItems,
+      saidasInseridasOuAlteradas: changedOutputs, saidasRemovidas: removedOutputs,
+    }));
   } catch (error) {
     await client.query("ROLLBACK").catch(() => {});
     throw error;

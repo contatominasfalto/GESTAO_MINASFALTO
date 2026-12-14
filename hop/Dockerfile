@@ -19,4 +19,4 @@ ENV HOP_OPTIONS="-Xms128m -Xmx1024m"
 ENV COMMERCIAL_HOP_EXECUTABLE="/usr/local/bin/node"
 ENV COMMERCIAL_HOP_ARGS='["scripts/validate-commercial-hop-run.mjs","--apply"]'
 ENTRYPOINT ["/usr/local/bin/node"]
-CMD ["scripts/validate-commercial-hop-run.mjs", "--stay-alive"]
+CMD ["scripts/run-commercial-hop-worker.mjs"]

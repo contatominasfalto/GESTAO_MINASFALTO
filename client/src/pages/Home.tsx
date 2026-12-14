@@ -14,9 +14,9 @@ import {
   UserCog,
   ShieldCheck,
   ShoppingCart,
-  RefreshCw,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import CommercialUpdate from "@/components/CommercialUpdate";
 import { useLocation } from "wouter";
 import { toast } from "sonner";
 import minasfaltoLogo from "@/assets/minasfalto-logo.jpg";
@@ -57,32 +57,6 @@ export default function Home({ view = "welcome" }: { view?: HomeView }) {
   const canAccessCosts = permissions.can("custo_obras");
   const activeView = view === "costs" && canAccessCosts ? "costs" : "welcome";
   const canSyncCommercial = permissions.can("comercial", "sync");
-  const hop = trpc.crti.estadoSincronizacaoHop.useQuery(undefined, {
-    enabled: canSyncCommercial,
-    retry: false,
-    refetchInterval: query => query.state.data?.enabled ? 5000 : false,
-  });
-  const requestHop = trpc.crti.solicitarSincronizacaoHop.useMutation({
-    onSuccess: ({ queued }) => {
-      toast.info(queued ? "Atualização comercial solicitada." : "Já existe uma atualização em andamento.");
-      void hop.refetch();
-    },
-    onError: error => toast.error(error.message),
-  });
-  const hopStatus = hop.data?.latest?.situacao;
-  const completedHopId = hopStatus === "concluida" ? hop.data?.latest?.id : undefined;
-  useEffect(() => {
-    if (completedHopId) {
-      void utils.pedidos.page.invalidate();
-      void utils.indicadores.get.invalidate();
-    }
-  }, [completedHopId, utils]);
-  const hopLabel = hopStatus === "pendente" ? "Na fila"
-    : hopStatus === "executando" ? "Atualizando"
-    : hopStatus === "concluida" ? "Atualização concluída"
-    : hopStatus === "falhou" ? "Falha na última atualização"
-    : "";
-
   const logout = trpc.auth.logout.useMutation({
     onSuccess: async () => {
       utils.auth.me.setData(undefined, null);
@@ -213,16 +187,7 @@ export default function Home({ view = "welcome" }: { view?: HomeView }) {
           >
             <Menu size={28} />
           </button>
-          {canSyncCommercial && hop.data?.enabled && (
-            <div className="home-commercial-sync">
-              <span role="status">{hopLabel}</span>
-              <button type="button" onClick={() => requestHop.mutate()}
-                disabled={requestHop.isPending || hopStatus === "pendente" || hopStatus === "executando"}>
-                <RefreshCw size={15} aria-hidden="true" />
-                Atualizar Comercial
-              </button>
-            </div>
-          )}
+          {canAccessCommercial && canSyncCommercial && user && <CommercialUpdate key={user.id} userId={user.id} />}
         </header>
 
         <section className={`home-stage${activeView === "welcome" ? " home-stage-welcome" : ""}`}>

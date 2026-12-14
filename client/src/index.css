@@ -1569,6 +1569,54 @@ table :is(th, td) :where(a, button, input, select, textarea, label, span, strong
   opacity: 0.65;
 }
 
+.commercial-update-badge {
+  min-width: 18px;
+  padding: 1px 4px;
+  border-radius: 10px;
+  background: #a12622;
+  color: white;
+  text-align: center;
+  font-weight: 700;
+}
+
+.commercial-update-dialog {
+  width: min(540px, calc(100vw - 24px));
+  max-height: 90vh;
+  overflow: auto;
+  color: var(--sap-text);
+}
+
+.commercial-update-run {
+  display: grid;
+  gap: 4px;
+  font-weight: 600;
+}
+
+.commercial-update-run select {
+  width: 100%;
+  border: 1px solid #9eafc1;
+  background: white;
+  padding: 6px;
+  font-weight: normal;
+}
+
+.commercial-update-details {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 5px 16px;
+  border: 1px solid #9eafc1;
+  padding: 10px;
+  background: #eef3f8;
+  font-size: 13px;
+}
+
+.commercial-update-details div { display: contents; }
+.commercial-update-details dd { text-align: right; font-weight: 600; }
+
+@media (max-width: 560px) {
+  .commercial-update-status { position: absolute; left: -10000px; }
+}
+
 .home-stage {
   position: relative;
   min-height: 0;

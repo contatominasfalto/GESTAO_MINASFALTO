@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { createInterface } from "node:readline";
 import { setTimeout as delay } from "node:timers/promises";
 import pg from "pg";
 
@@ -15,15 +16,33 @@ let stopping = false;
 process.once("SIGINT", () => { stopping = true; });
 process.once("SIGTERM", () => { stopping = true; });
 
-function runHop() {
+const reportFields = [
+  "pedidos", "itens", "saidas", "quantidadesAConferir",
+  "itensInseridosOuAlterados", "itensRemovidos", "saidasInseridasOuAlteradas", "saidasRemovidas",
+];
+
+function runHop(report) {
   return new Promise((resolve, reject) => {
-    const child = spawn(COMMERCIAL_HOP_EXECUTABLE, args, { stdio: "inherit", windowsHide: true });
+    const child = spawn(COMMERCIAL_HOP_EXECUTABLE, args, { stdio: ["ignore", "pipe", "inherit"], windowsHide: true });
+    createInterface({ input: child.stdout }).on("line", line => {
+      console.log(line);
+      if (!line.startsWith("{")) return;
+      try {
+        const result = JSON.parse(line);
+        for (const field of reportFields) {
+          if (Number.isSafeInteger(result[field]) && result[field] >= 0) report[field] = result[field];
+        }
+      } catch {
+        // Hop also emits diagnostics that can resemble JSON.
+      }
+    });
     child.once("error", reject);
     child.once("close", code => resolve(code === 0));
   });
 }
 
 async function work(db) {
+  await db.query(`SELECT relatorio FROM ${table} LIMIT 0`);
   const { rows: [lock] } = await db.query("SELECT pg_try_advisory_lock($1) AS held", [lockKey]);
   if (!lock.held) return;
   try {
@@ -49,14 +68,15 @@ async function work(db) {
         continue;
       }
       let succeeded = false;
+      const report = {};
       try {
-        succeeded = await runHop();
+        succeeded = await runHop(report);
       } catch (error) {
         console.error("Falha ao iniciar a atualização comercial.", error.code || error.name);
       }
       await db.query(
-        `UPDATE ${table} SET situacao = $2, concluida_em = now() WHERE id = $1`,
-        [job.id, succeeded ? "concluida" : "falhou"]
+        `UPDATE ${table} SET situacao = $2, concluida_em = now(), relatorio = $3 WHERE id = $1`,
+        [job.id, succeeded ? "concluida" : "falhou", report]
       );
     }
   } finally {
