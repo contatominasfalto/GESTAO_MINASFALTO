@@ -353,6 +353,12 @@ table :is(th, td) :where(a, button, input, select, textarea, label, span, strong
   flex: 1 1 auto;
 }
 
+.commercial-dashboard-shell > .commercial-pagination {
+  flex: 0 0 auto;
+  border-top: 1px solid var(--sap-line);
+  background: #e4edf6;
+}
+
 .commercial-dashboard-shell .desktop-table-scroll {
   overscroll-behavior: contain;
   scrollbar-gutter: stable;

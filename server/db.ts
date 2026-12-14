@@ -1,5 +1,6 @@
+import { COMMERCIAL_PAGE_SIZE, type CommercialPage } from "../shared/commercial-orders";
 import { resumirLicitacaoItens, type LicitacaoItem } from "../shared/licitacao-itens";
-import { eq, and, or, like, desc, asc, isNull, isNotNull } from "drizzle-orm";
+import { eq, and, or, like, desc, asc, isNull, isNotNull, count, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
 import mysql from "mysql2/promise";
 import { Client, type ClientConfig } from "pg";
@@ -356,26 +357,49 @@ export async function getUserByOpenId(openId: string) {
 // PEDIDOS
 // ─────────────────────────────────────────────
 
-export async function listPedidos(filters?: {
+type PedidoListFilters = {
   status?: string;
   prioridade?: string;
   cliente?: string;
   pedido?: string;
   search?: string;
-}) {
+};
+
+export async function listPedidos(filters?: PedidoListFilters) {
+  return (await readPedidos(filters)).items;
+}
+
+export async function pagePedidos(filters: PedidoListFilters & CommercialPage) {
+  return readPedidos(filters, filters);
+}
+
+async function readPedidos(filters?: PedidoListFilters, paging?: CommercialPage) {
   const db = await getDb();
   if (!db) {
-    if (!shouldUseDemoData()) return [];
-    return demoPedidos.filter((pedido) => {
+    const items: (typeof pedidos.$inferSelect)[] = (shouldUseDemoData() ? demoPedidos : []).filter((pedido) => {
       const matchesStatus = !filters?.status || filters.status === "TODOS" || normalizeStatus(pedido.status) === filters.status;
       const matchesPrioridade = !filters?.prioridade || filters.prioridade === "TODOS" || normalizePrioridade(pedido.prioridade) === filters.prioridade;
       const search = filters?.search?.toLowerCase();
       const matchesSearch = !search || pedido.pedido.toLowerCase().includes(search) || pedido.cliente.toLowerCase().includes(search);
-      return matchesStatus && matchesPrioridade && matchesSearch;
+      return matchesStatus && matchesPrioridade && matchesSearch &&
+        (!filters?.pedido || pedido.pedido.toLowerCase().includes(filters.pedido.toLowerCase())) &&
+        (!filters?.cliente || pedido.cliente.toLowerCase().includes(filters.cliente.toLowerCase()));
     });
+    if (!paging) return { ...pedidoPageMetadata(items.length, 1), items };
+    const sortValue = (item: typeof items[number]) => {
+      const value = (item as Record<string, unknown>)[paging.sortBy];
+      return paging.sortBy === "dataPedido" || paging.sortBy === "dataEntrega"
+        ? String(value ?? "").replace(/^(\d{2})\/(\d{2})\/(\d{4})$/, "$3-$2-$1")
+        : value;
+    };
+    items.sort((a,b) => {
+      const order = String(sortValue(a) ?? "").localeCompare(String(sortValue(b) ?? ""), "pt-BR", { numeric: true });
+      return (paging.direction === "asc" ? order : -order) || b.id - a.id;
+    });
+    const meta = pedidoPageMetadata(items.length, paging.page);
+    return { ...meta, items: items.slice((meta.page - 1) * meta.pageSize, meta.page * meta.pageSize) };
   }
 
-  let query: any = db.select().from(pedidos);
   const conditions: any[] = [];
 
   if (filters?.status && filters.status !== "TODOS") {
@@ -416,11 +440,35 @@ export async function listPedidos(filters?: {
     );
   }
 
-  if (conditions.length > 0) {
-    query = query.where(and(...conditions));
+  const query = db.select().from(pedidos).where(and(...conditions));
+  if (!paging) {
+    const items: (typeof pedidos.$inferSelect)[] = await query.orderBy(desc(pedidos.criadoEm));
+    return { ...pedidoPageMetadata(items.length, 1), items };
   }
 
-  return query.orderBy(desc(pedidos.criadoEm));
+  const [{ total }] = await db.select({ total: count() }).from(pedidos).where(and(...conditions));
+  const meta = pedidoPageMetadata(total, paging.page);
+  const dir = paging.direction === "asc" ? asc : desc;
+  const dateKey = (column: typeof pedidos.dataPedido | typeof pedidos.dataEntrega) =>
+    sql`CASE WHEN ${column} REGEXP '^[0-9]{2}/[0-9]{2}/[0-9]{4}$'
+      THEN CONCAT(SUBSTRING(${column},7,4), '-', SUBSTRING(${column},4,2), '-', SUBSTRING(${column},1,2))
+      WHEN ${column} REGEXP '^[0-9]{4}-[0-9]{2}-[0-9]{2}' THEN LEFT(${column},10) END`;
+  const sortColumns = {
+    pedido: sql`CASE WHEN ${pedidos.pedido} REGEXP '^[0-9]+$' THEN CAST(${pedidos.pedido} AS DECIMAL(65,0)) END`,
+    dataPedido: dateKey(pedidos.dataPedido), cliente: pedidos.cliente, status: pedidos.status,
+    prioridade: pedidos.prioridade, qtde: pedidos.qtde, qtdeTapFacil: pedidos.qtdeTapFacil,
+    qtdeGranel: pedidos.qtdeGranel, totalPedido: pedidos.totalPedido, saldo: pedidos.saldo,
+    saldoTapFacil: pedidos.qtdeTapFacil, saldoGranel: pedidos.qtdeGranel, dataEntrega: dateKey(pedidos.dataEntrega),
+  };
+  const items: (typeof pedidos.$inferSelect)[] = await query.orderBy(dir(sortColumns[paging.sortBy]), desc(pedidos.id))
+    .limit(meta.pageSize).offset((meta.page - 1) * meta.pageSize);
+  return { ...meta, items };
+}
+
+function pedidoPageMetadata(total: number, requestedPage: number) {
+  const pageSize = COMMERCIAL_PAGE_SIZE;
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  return { total, pageSize, totalPages, page: Math.min(requestedPage, totalPages) };
 }
 
 export async function getPedidoById(id: number) {

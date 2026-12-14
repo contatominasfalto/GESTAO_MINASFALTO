@@ -1,3 +1,5 @@
+import { COMMERCIAL_SORT_COLUMNS } from "../shared/commercial-orders";
+import { pageHomologationOrders } from "./commercial-homologation";
 import { createCommercialOrder, deleteCommercialOrder, getCommercialOrder, listCommercialOrderEvents, registerCommercialContact, updateCommercialOrder } from "./commercial-order-operations";
 import { licitacaoItensSchema } from "../shared/licitacao-itens";
 import { COOKIE_NAME } from "@shared/const";
@@ -764,6 +766,15 @@ export const appRouter = router({
       .query(async ({ input }) => {
         return isCommercialHomologation() ? listHomologationOrders(input) : db.listPedidos(input);
       }),
+
+    page: protectedProcedure.input(z.object({
+      page: z.number().int().min(1).max(1_000_000).default(1),
+      sortBy: z.enum(COMMERCIAL_SORT_COLUMNS).default("dataPedido"),
+      direction: z.enum(["asc", "desc"]).default("desc"),
+      status: z.string().optional(),
+      prioridade: z.string().optional(),
+      search: z.string().trim().max(250).optional(),
+    })).query(async ({ input }) => isCommercialHomologation() ? pageHomologationOrders(input) : db.pagePedidos(input)),
 
     getById: protectedProcedure.input(pedidoIdSchema).query(async ({ input }) => {
       if (isCommercialHomologation()) return getCommercialOrder(input);

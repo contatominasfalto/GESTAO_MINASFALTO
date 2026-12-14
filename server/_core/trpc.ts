@@ -70,7 +70,7 @@ const requireEffectivePermission = t.middleware(async (opts) => {
   }
   await assertPermission(ctx.user, target.resource, target.action);
   if (!opts.path.startsWith("alimentacao.") && ![
-    "pedidos.list", "pedidos.statusHomologacao", "pedidos.getById",
+    "pedidos.list", "pedidos.page", "pedidos.statusHomologacao", "pedidos.getById",
     "pedidos.create", "pedidos.update", "pedidos.delete",
     "contatos.listByPedido", "contatos.create", "historico.listByPedido",
     "crti.ultimaAtualizacao", "crti.estadoSincronizacaoHop", "crti.solicitarSincronizacaoHop",

@@ -1,3 +1,4 @@
+import { COMMERCIAL_PAGE_SIZE, type CommercialPage } from "../shared/commercial-orders";
 import pg, { type PoolClient } from "pg";
 import { TRPCError } from "@trpc/server";
 import type { User } from "../drizzle/schema";
@@ -234,8 +235,7 @@ export type CommercialOrderData = {
   status?: string; dataEntrega?: string; observacoes?: string;
 };
 
-export async function listHomologationOrders(filters?: CommercialFilter, exactId?: string, db: Pick<PoolClient, "query"> = getPool()) {
-  const { rows } = await db.query<{
+type CommercialOrderRow = {
     pedido: string;
     dataPedido: string | null;
     cliente: string | null;
@@ -249,7 +249,9 @@ export async function listHomologationOrders(filters?: CommercialFilter, exactId
     pendente: boolean | null;
     importado: boolean;
     dados: Partial<CommercialOrderData> | null;
-  }>(
+  };
+
+const commercialOrdersSql =
     `SELECT coalesce(s.id_pedido, o.id_pedido) AS pedido, s.data_pedido AS "dataPedido",
        s.cliente, s.situacao AS status, s.sacos, s.toneladas, s.valor_pedido AS "totalPedido",
        s.saldo_sacos AS "saldoTapFacil", s.saldo_toneladas AS "saldoGranel",
@@ -261,11 +263,27 @@ export async function listHomologationOrders(filters?: CommercialFilter, exactId
          SELECT 1 FROM crti_homologacao.comercial_cargas c
          WHERE c.coletado_em > coalesce(o.carga_na_exclusao, '-infinity'::timestamptz)
            AND c.carregado_em > o.excluido_em
-       )))`,
-    [exactId ?? null]
-  );
-  const match = (value: string, filter?: string) => !filter || value.toLowerCase().includes(filter.toLowerCase());
-  return rows.map(row => {
+       )))`;
+
+const commercialOrdersFilteredSql = `
+  SELECT * FROM (${commercialOrdersSql}) pedidos
+  WHERE ($2::text IS NULL OR coalesce(status, dados->>'status', 'PENDENTE') = $2)
+    AND ($3::text IS NULL OR coalesce(dados->>'prioridade', 'NORMAL') = $3)
+    AND ($4::text IS NULL OR strpos(lower(coalesce(cliente, dados->>'cliente', '')), lower($4)) > 0)
+    AND ($5::text IS NULL OR strpos(lower(pedido), lower($5)) > 0)
+    AND ($6::text IS NULL OR strpos(lower(pedido), lower($6)) > 0
+      OR strpos(lower(coalesce(cliente, dados->>'cliente', '')), lower($6)) > 0)
+`;
+
+function commercialOrderParams(filters?: CommercialFilter, exactId?: string) {
+  return [
+    exactId ?? null, filters?.status && filters.status !== "TODOS" ? filters.status : null,
+    filters?.prioridade && filters.prioridade !== "TODOS" ? filters.prioridade : null,
+    filters?.cliente || null, filters?.pedido || null, filters?.search || null,
+  ];
+}
+
+function mapCommercialOrder(row: CommercialOrderRow) {
     const data = row.dados ?? {};
     const status = row.status ?? data.status ?? "PENDENTE";
     return {
@@ -290,12 +308,54 @@ export async function listHomologationOrders(filters?: CommercialFilter, exactId
       dataEntrega: data.dataEntrega ?? "",
       observacoes: data.observacoes ?? "",
     };
-  }).filter(row =>
-    (!filters?.status || filters.status === "TODOS" || row.status === filters.status) &&
-    (!filters?.prioridade || filters.prioridade === "TODOS" || row.prioridade === filters.prioridade) &&
-    match(row.cliente, filters?.cliente) && match(row.pedido, filters?.pedido) &&
-    (match(row.cliente, filters?.search) || match(row.pedido, filters?.search))
+}
+
+export async function listHomologationOrders(filters?: CommercialFilter, exactId?: string, db: Pick<PoolClient, "query"> = getPool()) {
+  const { rows } = await db.query<CommercialOrderRow>(commercialOrdersFilteredSql, commercialOrderParams(filters, exactId));
+  return rows.map(mapCommercialOrder);
+}
+
+function commercialDateKey(expression: string) {
+  return `CASE WHEN (${expression}) ~ '^[0-9]{2}/[0-9]{2}/[0-9]{4}$'
+    THEN substr((${expression}), 7, 4) || '-' || substr((${expression}), 4, 2) || '-' || substr((${expression}), 1, 2)
+    WHEN (${expression}) ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}' THEN left((${expression}), 10) END`;
+}
+
+const commercialSortSql: Record<CommercialPage["sortBy"], string> = {
+  pedido: "CASE WHEN pedido ~ '^[0-9]+$' THEN pedido::numeric END",
+  dataPedido: commercialDateKey(`coalesce("dataPedido", dados->>'dataPedido')`),
+  cliente: "lower(coalesce(cliente, dados->>'cliente'))",
+  status: "coalesce(status, dados->>'status', 'PENDENTE')",
+  prioridade: "coalesce(dados->>'prioridade', 'NORMAL')",
+  qtde: "(dados->>'qtde')::numeric",
+  qtdeTapFacil: "coalesce(sacos, (dados->>'qtdeTapFacil')::numeric)",
+  qtdeGranel: "coalesce(toneladas, (dados->>'qtdeGranel')::numeric)",
+  totalPedido: `coalesce("totalPedido", (dados->>'totalPedido')::numeric)`,
+  saldoTapFacil: '"saldoTapFacil"',
+  saldoGranel: '"saldoGranel"',
+  saldo: "coalesce(saldo, (dados->>'saldo')::numeric)",
+  dataEntrega: commercialDateKey("dados->>'dataEntrega'"),
+};
+
+export async function pageHomologationOrders(filters: CommercialFilter & CommercialPage) {
+  const direction = filters.direction === "asc" ? "ASC" : "DESC";
+  const order = `${commercialSortSql[filters.sortBy]} ${direction} NULLS LAST,
+    CASE WHEN pedido ~ '^[0-9]+$' THEN pedido::numeric END DESC NULLS LAST, pedido DESC`;
+  const { rows } = await getPool().query<CommercialOrderRow & { total: number; pagina: number }>(
+    `WITH filtrados AS MATERIALIZED (${commercialOrdersFilteredSql}),
+       totais AS (SELECT count(*)::int AS total FROM filtrados),
+       pagina AS (SELECT total, least($7::int, greatest(1, (total + $8::int - 1) / $8::int)) AS pagina FROM totais)
+     SELECT pagina.*, itens.* FROM pagina
+     LEFT JOIN LATERAL (
+       SELECT * FROM filtrados ORDER BY ${order} LIMIT $8 OFFSET ((pagina.pagina - 1) * $8)
+     ) itens ON true ORDER BY ${order}`,
+    [...commercialOrderParams(filters), filters.page, COMMERCIAL_PAGE_SIZE]
   );
+  const { total, pagina } = rows[0];
+  return {
+    items: rows.filter(row => row.pedido !== null).map(mapCommercialOrder),
+    total, page: pagina, pageSize: COMMERCIAL_PAGE_SIZE, totalPages: Math.max(1, Math.ceil(total / COMMERCIAL_PAGE_SIZE)),
+  };
 }
 
 export async function getHomologationStatuses() {

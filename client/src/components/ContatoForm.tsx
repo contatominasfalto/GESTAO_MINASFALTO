@@ -20,7 +20,7 @@ export default function ContatoForm({ pedido, onSuccess }: ContatoFormProps) {
       await Promise.all([
         utils.contatos.listByPedido.invalidate(pedido.id),
         utils.historico.listByPedido.invalidate(pedido.id),
-        utils.pedidos.list.invalidate(),
+        utils.pedidos.page.invalidate(),
       ]);
       toast.success("Contato registrado com sucesso!");
       onSuccess?.();

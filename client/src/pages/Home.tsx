@@ -73,7 +73,7 @@ export default function Home({ view = "welcome" }: { view?: HomeView }) {
   const completedHopId = hopStatus === "concluida" ? hop.data?.latest?.id : undefined;
   useEffect(() => {
     if (completedHopId) {
-      void utils.pedidos.list.invalidate();
+      void utils.pedidos.page.invalidate();
       void utils.indicadores.get.invalidate();
     }
   }, [completedHopId, utils]);

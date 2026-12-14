@@ -1,3 +1,4 @@
+import type { CommercialSortColumn as SortColumn } from "@shared/commercial-orders";
 import { trpc } from "@/lib/trpc";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -10,28 +11,13 @@ import HistoricoModal from "@/components/HistoricoModal";
 import PedidoForm from "@/components/PedidoForm";
 import SapDoubleConfirmDialog from "@/components/SapDoubleConfirmDialog";
 import { ArrowLeft, Edit2, FileText, ListTodo, Phone, RefreshCw, Save, Search, Trash2, Warehouse, X } from "lucide-react";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import { toast } from "sonner";
 import minasfaltoLogo from "@/assets/minasfalto-logo.jpg";
 import assinaturaMaxwell from "@/assets/assinatura-maxwell.png";
 
 type SortDirection = "asc" | "desc";
-type SortColumn =
-  | "pedido"
-  | "dataPedido"
-  | "cliente"
-  | "status"
-  | "prioridade"
-  | "qtde"
-  | "qtdeTapFacil"
-  | "qtdeGranel"
-  | "totalPedido"
-  | "saldoTapFacil"
-  | "saldoGranel"
-  | "saldo"
-  | "dataEntrega";
-
 const numberValue = (value: unknown) => Number(value) || 0;
 
 const formatCurrency = (value: unknown) =>
@@ -75,34 +61,6 @@ const formatStatus = (value: unknown) => {
   return "PENDENTE";
 };
 
-const parseDateValue = (value: unknown) => {
-  const text = String(value || "").trim();
-  if (!text) return 0;
-  const brDate = text.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
-  if (brDate) {
-    const [, day, month, year] = brDate;
-    return new Date(Number(year), Number(month) - 1, Number(day)).getTime();
-  }
-  const timestamp = new Date(text).getTime();
-  return Number.isNaN(timestamp) ? 0 : timestamp;
-};
-
-const compareText = (left: unknown, right: unknown) =>
-  String(left || "").localeCompare(String(right || ""), "pt-BR", {
-    numeric: true,
-    sensitivity: "base",
-  });
-
-const sortValue = (pedido: any, column: SortColumn) => {
-  if (column === "status") return formatStatus(pedido.status);
-  if (column === "prioridade") return formatPrioridade(pedido.prioridade);
-  if (column === "dataPedido" || column === "dataEntrega") return parseDateValue(pedido[column]);
-  if (["qtde", "qtdeTapFacil", "qtdeGranel", "totalPedido", "saldoTapFacil", "saldoGranel", "saldo"].includes(column)) {
-    return numberValue(pedido[column]);
-  }
-  return pedido[column];
-};
-
 const tableColumns: { key: SortColumn; label: string; align?: "num" }[] = [
   { key: "pedido", label: "Pedido" },
   { key: "dataPedido", label: "Data Ped." },
@@ -123,6 +81,15 @@ export default function Dashboard() {
   const permissions = usePermissions();
   const utils = trpc.useUtils();
   const [searchTerm, setSearchTerm] = useState("");
+  const [search, setSearch] = useState("");
+  const [page, setPage] = useState(1);
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setSearch(searchTerm.trim());
+      setPage(1);
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [searchTerm]);
   const [statusFilter, setStatusFilter] = useState("TODOS");
   const [prioridadeFilter, setPrioridadeFilter] = useState("TODOS");
   const [selectedPedido, setSelectedPedido] = useState<any>(null);
@@ -135,8 +102,8 @@ export default function Dashboard() {
   const [isActivitiesOpen, setIsActivitiesOpen] = useState(false);
   const [activityDraft, setActivityDraft] = useState({ id: null as number | null, descricao: "" });
   const [deleteActivityTarget, setDeleteActivityTarget] = useState<any>(null);
-  const [sortColumn, setSortColumn] = useState<SortColumn>("pedido");
-  const [sortDirection, setSortDirection] = useState<SortDirection>("asc");
+  const [sortColumn, setSortColumn] = useState<SortColumn>("dataPedido");
+  const [sortDirection, setSortDirection] = useState<SortDirection>("desc");
   const pedidosTableRef = useRef<HTMLDivElement | null>(null);
   const { data: authConfig } = trpc.auth.config.useQuery();
   const homologation = authConfig?.commercialHomologation === true;
@@ -150,11 +117,28 @@ export default function Dashboard() {
     enabled: homologation,
   });
 
-  const { data: pedidos = [], error: pedidosError, isLoading, refetch } = trpc.pedidos.list.useQuery({
+  const { data: result, error: pedidosError, isLoading, refetch } = trpc.pedidos.page.useQuery({
     status: statusFilter,
     prioridade: prioridadeFilter,
-    search: searchTerm,
+    search,
+    page,
+    sortBy: sortColumn,
+    direction: sortDirection,
   });
+  const currentPage = result?.page ?? page;
+  const totalPages = result?.totalPages ?? 1;
+  const totalPedidos = result?.total ?? 0;
+  const visiblePedidos = result?.items ?? [];
+
+  useEffect(() => {
+    if (result && result.page !== page) setPage(result.page);
+  }, [result, page]);
+
+  const changePage = (next: number) => {
+    setPage(next);
+    setSelectedPedido(null);
+    pedidosTableRef.current?.scrollTo({ top: 0 });
+  };
   const { data: ultimaAtualizacao } = trpc.crti.ultimaAtualizacao.useQuery();
 
   const { mutate: deletePedido, isPending: isDeletingPedido } = trpc.pedidos.delete.useMutation({
@@ -191,23 +175,7 @@ export default function Dashboard() {
     },
   });
 
-  const visiblePedidos = useMemo(() => {
-    const multiplier = sortDirection === "asc" ? 1 : -1;
-    return [...(pedidos as any[])].sort((left, right) => {
-      const exactStatus = homologation && sortColumn === "status";
-      const leftValue = exactStatus ? left.status : sortValue(left, sortColumn);
-      const rightValue = exactStatus ? right.status : sortValue(right, sortColumn);
-
-      if (typeof leftValue === "number" && typeof rightValue === "number") {
-        return (leftValue - rightValue) * multiplier;
-      }
-
-      return compareText(leftValue, rightValue) * multiplier;
-    });
-  }, [pedidos, sortColumn, sortDirection, homologation]);
-  const currentPedido = (homologation
-    ? visiblePedidos.find(pedido => pedido.id === selectedPedido?.id)
-    : selectedPedido) ?? visiblePedidos[0] ?? null;
+  const currentPedido = visiblePedidos.find(pedido => pedido.id === selectedPedido?.id) ?? visiblePedidos[0] ?? null;
   const activities = trpc.pedidos.atividades.list.useQuery(undefined, { enabled: isActivitiesOpen });
   const createActivity = trpc.pedidos.atividades.create.useMutation({
     onSuccess: () => {
@@ -235,6 +203,7 @@ export default function Dashboard() {
   });
 
   const toggleSort = (column: SortColumn) => {
+    changePage(1);
     if (sortColumn === column) {
       setSortDirection((current) => current === "asc" ? "desc" : "asc");
       return;
@@ -392,7 +361,7 @@ export default function Dashboard() {
 
       <section className="desktop-filters">
         <label>Status:</label>
-        <Select value={statusFilter} onValueChange={setStatusFilter}>
+        <Select value={statusFilter} onValueChange={value => { setStatusFilter(value); changePage(1); }}>
           <SelectTrigger className="desktop-select">
             <SelectValue />
           </SelectTrigger>
@@ -404,7 +373,7 @@ export default function Dashboard() {
         </Select>
 
         <label>Prioridade:</label>
-        <Select value={prioridadeFilter} onValueChange={setPrioridadeFilter}>
+        <Select value={prioridadeFilter} onValueChange={value => { setPrioridadeFilter(value); changePage(1); }}>
           <SelectTrigger className="desktop-select">
             <SelectValue />
           </SelectTrigger>
@@ -441,7 +410,11 @@ export default function Dashboard() {
           <table className={homologation ? "desktop-table commercial-homologation-table" : "desktop-table"}>
             <thead onClick={handleHeaderSort}>
               <tr>
-                {columns.map(column => <th key={column.key}>{column.label}</th>)}
+                {columns.map(column => (
+                  <th key={column.key} aria-sort={column.key === sortColumn ? (sortDirection === "asc" ? "ascending" : "descending") : "none"}>
+                    {column.label}
+                  </th>
+                ))}
               </tr>
             </thead>
             <tbody>
@@ -500,19 +473,27 @@ export default function Dashboard() {
         </div>
       </main>
 
+      <nav className="cost-pagination commercial-pagination" aria-label="Paginação de pedidos">
+        <button type="button" onClick={() => changePage(1)} disabled={isLoading || currentPage <= 1} aria-label="Primeira página">&laquo;</button>
+        <button type="button" onClick={() => changePage(currentPage - 1)} disabled={isLoading || currentPage <= 1} aria-label="Página anterior">&lsaquo;</button>
+        <span className="cost-page-label">Página {currentPage} de {totalPages}</span>
+        <button type="button" onClick={() => changePage(currentPage + 1)} disabled={isLoading || currentPage >= totalPages} aria-label="Próxima página">&rsaquo;</button>
+        <button type="button" onClick={() => changePage(totalPages)} disabled={isLoading || currentPage >= totalPages} aria-label="Última página">&raquo;</button>
+      </nav>
+
       <footer className="desktop-footer">
         {homologation ? <div className="desktop-subtotals">
-          <strong>SUBTOTAL PENDENTE DOS PEDIDOS EXIBIDOS:</strong>
+          <strong>SUBTOTAL PENDENTE DESTA PÁGINA:</strong>
           <span>Tap Fácil (sacos): <b>{formatDecimal(pendingTotals.sacos)}</b>{missingSacos > 0 && ` (${missingSacos} a conferir)`}</span>
           <span>A Granel (t): <b>{formatDecimal(pendingTotals.toneladas, 3)}</b>{missingToneladas > 0 && ` (${missingToneladas} a conferir)`}</span>
         </div> : <div className="desktop-subtotals">
-          <strong>SUBTOTAL DOS PEDIDOS EXIBIDOS:</strong>
+          <strong>SUBTOTAL DESTA PÁGINA:</strong>
           <span>Tap Fácil (sacos): <b>{formatDecimal(totals.tapFacil)}</b></span>
           <span>A Granel Total (ton): <b>{formatDecimal(totals.granel, 3)}</b></span>
         </div>}
         <div className="desktop-statusbar">
           <span>
-            {visiblePedidos.length} pedido(s) exibido(s) | Última atualização: {formatDateTime(ultimaAtualizacao)}
+            {visiblePedidos.length} de {totalPedidos.toLocaleString("pt-BR")} pedidos | Última atualização: {formatDateTime(ultimaAtualizacao)}
           </span>
           <img
             src={assinaturaMaxwell}
