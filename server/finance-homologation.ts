@@ -74,7 +74,7 @@ function financeFilters(filters?: Filters) {
     where.push(`dados->>'tipoConta' = $${params.push(tipo)}`);
   }
   if (filters?.search) {
-    const search = filters.search.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+    const search = filters.search.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
     const param = `$${params.push(`%${search}%`)}`;
     const searchable = ["codigoFornecedorCliente", "fornecedorCliente", "numeroDocumento", "complemento"];
     where.push(`(${searchable.map(field =>
