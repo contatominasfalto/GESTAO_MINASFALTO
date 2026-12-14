@@ -22,7 +22,15 @@ type HopJob = {
   fase: "coleta" | "gravacao" | null;
   cancelando: boolean;
   pode_parar: boolean;
-  relatorio: Record<string, number> | null;
+  relatorio: ({
+    etapas?: {
+      modulo: "comercial" | "financeiro" | "obras";
+      tentativa: number;
+      situacao: "executando" | "concluida" | "falhou" | "cancelada";
+      tempoMs?: number;
+      metricas: Record<string, number>;
+    }[];
+  } & Record<string, unknown>) | null;
 };
 
 export async function getCommercialHopStatus() {

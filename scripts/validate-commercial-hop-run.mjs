@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import pg from "pg";
+import { beginHopWrite } from "./hop-queue-write.mjs";
 
 const obras = process.argv.includes("--obras");
 const statuses = obras
@@ -38,22 +38,6 @@ if (includeSaidas && ((saidasInicio !== undefined && !isCollectionDate(saidasIni
   throw new Error("Confira a data inicial e o campo CRTI de valor líquido.");
 }
 if ((apply || dryRun) && !env.HOP_HOMOLOG_POSTGRES_URL) throw new Error("Configure HOP_HOMOLOG_POSTGRES_URL.");
-
-async function beginWrite() {
-  if (!env.COMMERCIAL_HOP_JOB_ID) return;
-  const db = new pg.Client({ connectionString: env.COMMERCIAL_HOP_QUEUE_URL, connectionTimeoutMillis: 5000 });
-  await db.connect();
-  try {
-    const { rowCount } = await db.query(
-      `UPDATE crti_homologacao.comercial_atualizacoes SET fase = 'gravacao'
-        WHERE id = $1 AND situacao = 'executando' AND fase = 'coleta' AND cancelamento_em IS NULL`,
-      [env.COMMERCIAL_HOP_JOB_ID]
-    );
-    if (rowCount !== 1) throw new Error("Execução encerrada antes da gravação.");
-  } finally {
-    await db.end();
-  }
-}
 
 const workdir = await mkdtemp(join(tmpdir(), "minasfalto-hop-"));
 const project = join(workdir, "comercial");
@@ -307,7 +291,7 @@ try {
       const saidasPath = join(output, "saidas.json");
       await writeFile(ordersPath, JSON.stringify(rows));
       await writeFile(saidasPath, JSON.stringify(saidas));
-      if (!obras) await beginWrite();
+      if (apply) await beginHopWrite();
       const importStartedAt = performance.now();
       await execute(process.execPath, [
         obras ? "scripts/import-hop-obras.mjs" : "scripts/import-hop-commercial.mjs", "--file", ordersPath, "--expected-count", String(rows.length),

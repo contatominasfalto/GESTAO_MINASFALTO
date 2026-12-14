@@ -18,6 +18,7 @@ COPY hop/financeiro ./hop/financeiro
 COPY scripts/validate-commercial-hop-run.mjs scripts/import-hop-commercial.mjs scripts/audit-hop-exports.mjs scripts/run-commercial-hop-worker.mjs ./scripts/
 COPY scripts/run-finance-hop.mjs scripts/import-hop-finance.mjs ./scripts/
 COPY scripts/import-hop-obras.mjs ./scripts/
+COPY scripts/hop-queue-write.mjs ./scripts/
 ENV HOP_OPTIONS="-Xms128m -Xmx1024m"
 ENV COMMERCIAL_HOP_EXECUTABLE="/usr/local/bin/node"
 ENV COMMERCIAL_HOP_ARGS='["scripts/validate-commercial-hop-run.mjs","--apply"]'

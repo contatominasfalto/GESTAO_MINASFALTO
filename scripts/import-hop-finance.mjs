@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { parseArgs } from "node:util";
 import pg from "pg";
 import { inspectFinance, readExport } from "./audit-hop-exports.mjs";
+import { beginHopWrite } from "./hop-queue-write.mjs";
 
 async function main() {
   const { values } = parseArgs({
@@ -44,6 +45,7 @@ async function main() {
     if (target.db !== "minasfalto_homolog") {
       throw new Error("O importador financeiro só grava em minasfalto_homolog.");
     }
+    await beginHopWrite();
     await client.query("BEGIN");
     await client.query("LOCK TABLE crti_homologacao.financeiro_cargas IN SHARE ROW EXCLUSIVE MODE");
     const { rows: [latest] } = await client.query(

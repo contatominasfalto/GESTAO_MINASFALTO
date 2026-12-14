@@ -27,6 +27,11 @@ const reportFields = {
   saidasRemovidas: "Saídas retiradas da base importada",
   quantidadesAConferir: "Saídas com quantidade a conferir",
   tempoPedidosMs: "Tempo de coleta dos pedidos",
+  registrosValidados: "Títulos financeiros validados",
+  titulosInseridosOuAlterados: "Títulos financeiros incluídos ou atualizados",
+  obrasAlteradas: "Pedidos Obras incluídos ou atualizados",
+  obrasInativadas: "Pedidos Obras inativados",
+  itensSemQuantidade: "Itens sem quantidade no CRTI",
   tempoSaidasMs: "Tempo de coleta das saídas",
   tempoGravacaoMs: "Tempo de gravação",
 };
@@ -174,7 +179,7 @@ export default function CommercialUpdate({ userId }: { userId: number }) {
                   {!selected && <option value="" disabled>Aguardando seleção</option>}
                   {jobs.map(job => (
                     <option key={job.id} value={job.id}>
-                      #{job.id} · Atualização Comercial · {timestamp.format(job.solicitada_em)} · {statusLabel(job)}
+                      #{job.id} · {job.relatorio?.etapas ? "Comercial, Financeiro e Pedidos Obras" : job.concluida_em ? "Atualização Comercial" : "UPDATE HOP"} · {timestamp.format(job.solicitada_em)} · {statusLabel(job)}
                       {job.concluida_em && !read.includes(job.id) ? " · Não lido" : ""}
                     </option>
                   ))}
@@ -193,12 +198,39 @@ export default function CommercialUpdate({ userId }: { userId: number }) {
                   {selected.concluida_em && <><dt>Término</dt><dd>{timestamp.format(selected.concluida_em)}</dd></>}
                 </dl>
                 {selected.situacao === "falhou" && <p role="alert">O Hop encerrou com falha. Consulte os logs do worker no Render para diagnosticar.</p>}
-                {selected.situacao === "cancelada" && <p>A execução foi cancelada antes de gravar dados.</p>}
-                {selected.relatorio && Object.keys(selected.relatorio).length > 0 ? (
+                {selected.situacao === "cancelada" && <p>A execução foi cancelada. As etapas já concluídas continuam gravadas.</p>}
+                {selected.relatorio?.etapas?.length ? selected.relatorio.etapas.map(attempt => (
+                  <section key={`${attempt.modulo}-${attempt.tentativa}`}>
+                    <h3>{{
+                      comercial: "Comercial",
+                      financeiro: "Contas a Pagar e Receber",
+                      obras: "Pedidos Obras",
+                    }[attempt.modulo]} · Tentativa {attempt.tentativa} · {{
+                      executando: selected.concluida_em ? "Interrompida" : "Em andamento",
+                      concluida: "Concluída",
+                      falhou: "Falhou",
+                      cancelada: "Cancelada",
+                    }[attempt.situacao]}</h3>
+                    <dl className="commercial-update-details">
+                      {attempt.tempoMs !== undefined && <div>
+                        <dt>Duração</dt><dd>{duration(new Date(0), attempt.tempoMs)}</dd>
+                      </div>}
+                      {Object.entries(reportFields).map(([key, label]) => {
+                        const count = attempt.metricas[key];
+                        return count === undefined ? null : (
+                          <div key={key}>
+                            <dt>{label}</dt>
+                            <dd>{key.endsWith("Ms") ? duration(new Date(0), count) : count.toLocaleString("pt-BR")}</dd>
+                          </div>
+                        );
+                      })}
+                    </dl>
+                  </section>
+                )) : selected.relatorio && !selected.relatorio.etapas && Object.keys(selected.relatorio).length > 0 ? (
                   <dl className="commercial-update-details">
                     {Object.entries(reportFields).map(([key, label]) => {
                       const count = selected.relatorio?.[key];
-                      return count === undefined ? null : (
+                      return typeof count !== "number" ? null : (
                         <div key={key}>
                           <dt>{label}</dt>
                           <dd>{key.endsWith("Ms") ? duration(new Date(0), count) : count.toLocaleString("pt-BR")}</dd>
