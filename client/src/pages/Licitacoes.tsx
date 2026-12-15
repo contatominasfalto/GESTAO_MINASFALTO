@@ -1,3 +1,4 @@
+import { TableViewport } from "@/components/TableViewport";
 import { trpc } from "@/lib/trpc";
 import LicitacaoItensEditor from "@/components/LicitacaoItensEditor";
 import { lerLicitacaoItens, licitacaoItensSchema, novoLicitacaoItem, valorTotalItem, type LicitacaoItem } from "@shared/licitacao-itens";
@@ -331,7 +332,7 @@ function PedidosCrtiVinculados({
   );
 
   return (
-    <div className="desktop-table-scroll licitacao-list-scroll">
+    <TableViewport className="desktop-table-scroll licitacao-list-scroll">
       <table className="desktop-table licitacao-delivery-table">
         <thead>
           <tr><th>Pedido</th><th>Cliente</th><th>Data</th><th>Status</th><th>Qtde</th><th>Valor</th><th>Saldo Entrega</th><th>Ações</th></tr>
@@ -371,7 +372,7 @@ function PedidosCrtiVinculados({
           ))}
         </tbody>
       </table>
-    </div>
+    </TableViewport>
   );
 }
 
@@ -1129,7 +1130,7 @@ export default function Licitacoes() {
             <Save size={14} /> {simpleEdit ? "Salvar edição" : "Cadastrar"}
           </button>
         </section>
-        <div className="desktop-table-scroll licitacao-list-scroll">
+        <TableViewport className="desktop-table-scroll licitacao-list-scroll">
           <table className="desktop-table licitacao-simple-table">
             <thead>
               <tr>
@@ -1151,7 +1152,7 @@ export default function Licitacoes() {
               ))}
             </tbody>
           </table>
-        </div>
+        </TableViewport>
       </SimpleModal>
     );
   };
@@ -1182,7 +1183,7 @@ export default function Licitacoes() {
       </section>
 
       <section className="desktop-grid-frame licitacao-grid-frame">
-        <div
+        <TableViewport
           className="desktop-table-scroll keyboard-table-scroll"
           tabIndex={0}
           role="grid"
@@ -1356,7 +1357,7 @@ export default function Licitacoes() {
               })}
             </tbody>
           </table>
-        </div>
+        </TableViewport>
         <footer className="licitacao-grid-footer">
           <LicitacaoPagination
             page={licitacaoPage}
@@ -1523,7 +1524,7 @@ export default function Licitacoes() {
               </>}
             </div>
             <p>{canManageDocuments ? "Gerencie aqui os documentos da licitação. Limite de 25 MB por arquivo." : "Consulte, visualize ou baixe os documentos da licitação."}</p>
-            <div className="licitacao-documentos-lista">
+            <TableViewport className="licitacao-documentos-lista">
               {documentos.isLoading ? <span>Consultando a pasta...</span> : documentos.isError ? (
                 <span className="licitacao-documentos-error">Não foi possível acessar: {documentos.error.message}</span>
               ) : !documentos.data?.exists ? <span>A pasta ainda não existe ou não está acessível.</span> : documentos.data.entries.length === 0 ? (
@@ -1556,7 +1557,7 @@ export default function Licitacoes() {
                   ))}</tbody>
                 </table>
               )}
-            </div>
+            </TableViewport>
           </section>
         </SimpleModal>
       )}
@@ -1645,7 +1646,7 @@ export default function Licitacoes() {
                 </div>
               </div>
 
-              <div className="desktop-table-scroll licitacao-adesoes-table-wrap">
+              <TableViewport className="desktop-table-scroll licitacao-adesoes-table-wrap">
                 <table className="desktop-table licitacao-adesoes-table">
                   <thead><tr><th></th><th>Órgão Aderente</th><th>Data</th><th>Quantidade</th><th>Status Entrega</th><th>Data Entrega</th><th>Pedidos CRTI</th><th>Saldo</th><th>Ações</th></tr></thead>
                   <tbody>
@@ -1685,7 +1686,7 @@ export default function Licitacoes() {
                                   <span><small>Quantidade da adesão</small><strong>{formatDecimal(item.quantidade)}</strong></span>
                                   <span><small>Saldo atual</small><strong>{formatSaldoEntrega(adesaoPedidosCrti.data?.saldoEntrega ?? item.saldoEntrega)}</strong></span>
                                   </div>
-                                  <div className="desktop-table-scroll licitacao-adesao-pedidos-list">
+                                  <TableViewport className="desktop-table-scroll licitacao-adesao-pedidos-list">
                                   <table className="desktop-table">
                                     <thead><tr><th>Pedido</th><th>Cliente</th><th>Data</th><th>Status</th><th>Quantidade</th><th>Valor</th><th>Ações</th></tr></thead>
                                     <tbody>
@@ -1698,7 +1699,7 @@ export default function Licitacoes() {
                                       {!adesaoPedidosCrti.isLoading && !(adesaoPedidosCrti.data?.items || []).length && <tr><td colSpan={7} className="desktop-empty">Nenhum pedido CRTI vinculado.</td></tr>}
                                     </tbody>
                                   </table>
-                                  </div>
+                                  </TableViewport>
                                 </section>
                               </td>
                             </tr>
@@ -1709,7 +1710,7 @@ export default function Licitacoes() {
                     {!adesoes.isLoading && !(adesoes.data?.items || []).length && <tr><td colSpan={9} className="desktop-empty">Nenhuma adesão cadastrada.</td></tr>}
                   </tbody>
                 </table>
-              </div>
+              </TableViewport>
             </section>
           )}
         </SimpleModal>

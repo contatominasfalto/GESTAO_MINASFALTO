@@ -1,3 +1,4 @@
+import { TableViewport } from "@/components/TableViewport";
 import { COMMERCIAL_COLUMN_LABELS, COMMERCIAL_SORT_COLUMNS, type CommercialSortColumn as SortColumn } from "@shared/commercial-orders";
 import { trpc } from "@/lib/trpc";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -371,7 +372,7 @@ export default function Dashboard() {
       </form>
 
       <main className="desktop-grid-frame">
-        <div
+        <TableViewport
           className="desktop-table-scroll keyboard-table-scroll"
           ref={pedidosTableRef}
           tabIndex={0}
@@ -441,7 +442,7 @@ export default function Dashboard() {
               )}
             </tbody>
           </table>
-        </div>
+        </TableViewport>
       </main>
 
       <nav className="cost-pagination commercial-pagination" aria-label="Paginação de pedidos">
@@ -578,7 +579,7 @@ export default function Dashboard() {
             </div>
           </section>}
 
-          <div className="activities-table-wrap">
+          <TableViewport className="activities-table-wrap">
             <table className="activities-table">
               <thead><tr><th>Data</th><th>Atividade</th><th>Registrado por</th><th>Ações</th></tr></thead>
               <tbody>
@@ -605,7 +606,7 @@ export default function Dashboard() {
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableViewport>
         </DialogContent>
       </Dialog>
 

@@ -1,3 +1,4 @@
+import { TableViewport } from "@/components/TableViewport";
 import { useEffect, useMemo, useState } from "react";
 import { useLocation } from "wouter";
 import {
@@ -881,7 +882,7 @@ export default function Compras() {
               </b>
             </article>
           </div>
-          <div
+          <TableViewport
             className="compras-table compras-keyboard-table"
             tabIndex={0}
             role="grid"
@@ -985,7 +986,7 @@ export default function Compras() {
                 )}
               </tbody>
             </table>
-          </div>
+          </TableViewport>
           <ComprasPagination
             page={quotesPagination.page}
             pageSize={quotesPagination.pageSize}
@@ -1897,7 +1898,7 @@ function RelatoriosCompras({
       </div>
       <section className="compras-report-data">
         <h2>Dados do relatório</h2>
-        <div
+        <TableViewport
           className="compras-table compras-keyboard-table"
           tabIndex={0}
           role="grid"
@@ -1965,7 +1966,7 @@ function RelatoriosCompras({
               )}
             </tbody>
           </table>
-        </div>
+        </TableViewport>
         <ComprasPagination
           page={reportPagination.page}
           pageSize={reportPagination.pageSize}
@@ -2075,7 +2076,7 @@ function CadastroAuxiliarModal({
             </button>
           )}
         </div>
-        <div
+        <TableViewport
           className="compras-table compras-aux-table compras-keyboard-table"
           tabIndex={0}
           role="grid"
@@ -2140,7 +2141,7 @@ function CadastroAuxiliarModal({
               )}
             </tbody>
           </table>
-        </div>
+        </TableViewport>
         <ComprasPagination
           page={pagination.page}
           pageSize={pagination.pageSize}
@@ -2315,7 +2316,7 @@ function Cadastro({
           Salvar
         </button>
       </div>
-      <div
+      <TableViewport
         className="compras-table compras-keyboard-table"
         tabIndex={0}
         role="grid"
@@ -2394,7 +2395,7 @@ function Cadastro({
             ))}
           </tbody>
         </table>
-      </div>
+      </TableViewport>
       <ComprasPagination
         page={pagination.page}
         pageSize={pagination.pageSize}

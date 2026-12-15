@@ -1,3 +1,4 @@
+import { TableViewport } from "@/components/TableViewport";
 import { trpc } from "@/lib/trpc";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Spinner } from "@/components/ui/spinner";
@@ -32,7 +33,7 @@ export default function HistoricoModal({ pedido }: HistoricoModalProps) {
       </TabsList>
 
       <TabsContent value="contatos">
-        <div className="history-table-wrap">
+        <TableViewport className="history-table-wrap">
           {contatosLoading ? (
             <Spinner />
           ) : (
@@ -61,11 +62,11 @@ export default function HistoricoModal({ pedido }: HistoricoModalProps) {
               </tbody>
             </table>
           )}
-        </div>
+        </TableViewport>
       </TabsContent>
 
       <TabsContent value="historico">
-        <div className="history-table-wrap">
+        <TableViewport className="history-table-wrap">
           {historicoLoading ? (
             <Spinner />
           ) : (
@@ -96,7 +97,7 @@ export default function HistoricoModal({ pedido }: HistoricoModalProps) {
               </tbody>
             </table>
           )}
-        </div>
+        </TableViewport>
       </TabsContent>
     </Tabs>
   );

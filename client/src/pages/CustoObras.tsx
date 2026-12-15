@@ -1,3 +1,4 @@
+import { TableViewport } from "@/components/TableViewport";
 import { trpc } from "@/lib/trpc";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -1651,7 +1652,7 @@ export default function CustoObras({ homologation = false }: { homologation?: bo
           </section>
 
           <main className="desktop-grid-frame costs-grid-frame">
-            <div
+            <TableViewport
               className="desktop-table-scroll keyboard-table-scroll"
               ref={pedidosTableRef}
               tabIndex={0}
@@ -1709,7 +1710,7 @@ export default function CustoObras({ homologation = false }: { homologation?: bo
                   )}
                 </tbody>
               </table>
-            </div>
+            </TableViewport>
           </main>
 
           <footer className="desktop-footer">
@@ -1785,7 +1786,7 @@ export default function CustoObras({ homologation = false }: { homologation?: bo
           </section>
 
           <main className="desktop-grid-frame costs-grid-frame">
-            <div
+            <TableViewport
               className="desktop-table-scroll keyboard-table-scroll"
               ref={despesasTableRef}
               tabIndex={0}
@@ -1869,7 +1870,7 @@ export default function CustoObras({ homologation = false }: { homologation?: bo
                   )}
                 </tbody>
               </table>
-            </div>
+            </TableViewport>
           </main>
           <footer className="desktop-footer">
             <div className="desktop-subtotals">
@@ -2004,7 +2005,7 @@ export default function CustoObras({ homologation = false }: { homologation?: bo
                           </label>
                         </div>
 
-                        <div className="modal-table-frame revenue-table-frame">
+                        <TableViewport className="modal-table-frame revenue-table-frame">
                           <table className="desktop-table modal-revenues-table">
                             <thead>
                               <tr>
@@ -2066,7 +2067,7 @@ export default function CustoObras({ homologation = false }: { homologation?: bo
                               )}
                             </tbody>
                           </table>
-                        </div>
+                        </TableViewport>
                       </>
                     ) : null}
                   </div>
@@ -2118,7 +2119,7 @@ export default function CustoObras({ homologation = false }: { homologation?: bo
                           </label>
                         </div>
 
-                        <div className="modal-table-frame">
+                        <TableViewport className="modal-table-frame">
                           <table className="desktop-table modal-expenses-table">
                             <thead>
                               <tr>
@@ -2182,7 +2183,7 @@ export default function CustoObras({ homologation = false }: { homologation?: bo
                               )}
                             </tbody>
                           </table>
-                        </div>
+                        </TableViewport>
                       </>
                     ) : null}
                   </div>
@@ -2234,7 +2235,7 @@ export default function CustoObras({ homologation = false }: { homologation?: bo
                           </label>
                         </div>
 
-                        <div className="modal-table-frame tax-table-frame">
+                        <TableViewport className="modal-table-frame tax-table-frame">
                           <table className="desktop-table modal-tax-table">
                             <thead>
                               <tr>
@@ -2263,7 +2264,7 @@ export default function CustoObras({ homologation = false }: { homologation?: bo
                               )}
                             </tbody>
                           </table>
-                        </div>
+                        </TableViewport>
                       </>
                     ) : null}
                   </div>
@@ -2304,7 +2305,7 @@ export default function CustoObras({ homologation = false }: { homologation?: bo
                           </label>
                         </div>
 
-                        <div className="modal-table-frame">
+                        <TableViewport className="modal-table-frame">
                           <table className="desktop-table modal-costs-table">
                             <thead>
                               <tr>
@@ -2337,7 +2338,7 @@ export default function CustoObras({ homologation = false }: { homologation?: bo
                               )}
                             </tbody>
                           </table>
-                        </div>
+                        </TableViewport>
                       </>
                     ) : null}
                   </div>
@@ -2472,7 +2473,7 @@ export default function CustoObras({ homologation = false }: { homologation?: bo
                                             </div>
 
                                             {isOpen ? (
-                                              <div className="cost-chronological-table-frame">
+                                              <TableViewport className="cost-chronological-table-frame">
                                                 <table className="desktop-table cost-chronological-table">
                                                   <thead>
                                                     <tr>
@@ -2499,7 +2500,7 @@ export default function CustoObras({ homologation = false }: { homologation?: bo
                                                     )}
                                                   </tbody>
                                                 </table>
-                                              </div>
+                                              </TableViewport>
                                             ) : null}
                                           </section>
                                         );
@@ -2643,7 +2644,7 @@ export default function CustoObras({ homologation = false }: { homologation?: bo
             </button>
           </div>
 
-          <section className="allocation-table-frame">
+          <TableViewport className="allocation-table-frame">
             <table className="desktop-table allocation-table">
               <thead>
                 <tr>
@@ -2689,7 +2690,7 @@ export default function CustoObras({ homologation = false }: { homologation?: bo
                 )}
               </tbody>
             </table>
-          </section>
+          </TableViewport>
 
           <footer className="manual-expense-actions">
             <button type="button" onClick={() => setAllocationModalOpen(false)}>Cancelar</button>
@@ -3012,7 +3013,7 @@ export default function CustoObras({ homologation = false }: { homologation?: bo
             />
           )}
 
-          <div className="modal-table-frame link-table-frame">
+          <TableViewport className="modal-table-frame link-table-frame">
             <table className="desktop-table modal-expenses-table">
               <thead>
                 <tr>
@@ -3077,7 +3078,7 @@ export default function CustoObras({ homologation = false }: { homologation?: bo
                 )}
               </tbody>
             </table>
-          </div>
+          </TableViewport>
 
           <PaginationControls
             page={linkPage}

@@ -1,3 +1,4 @@
+import { TableViewport } from "@/components/TableViewport";
 import { useMemo, useRef, useState } from "react";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { usePermissions } from "@/_core/hooks/usePermissions";
@@ -375,7 +376,7 @@ export default function StockPage() {
           </div>
         ) : (
           <>
-          <div
+          <TableViewport
             className="stock-table-scroll keyboard-table-scroll"
             ref={stockTableRef}
             tabIndex={0}
@@ -467,7 +468,7 @@ export default function StockPage() {
                 })}
               </TableBody>
             </Table>
-          </div>
+          </TableViewport>
           <div className="stock-table-statusbar">
             <span>{visibleMovements.length} lançamento(ões) exibido(s)</span>
             <span>Use as setas para navegar e Enter para editar</span>

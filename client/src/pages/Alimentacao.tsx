@@ -1,3 +1,4 @@
+import { TableViewport } from "@/components/TableViewport";
 import { Fragment, useMemo, useState } from "react";
 import { useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
@@ -658,7 +659,7 @@ function Lancamentos({ cad, concluir }: any) {
           </b>
         </footer>
       </div>
-      <div className="food-history table-wrap">
+      <TableViewport className="food-history table-wrap">
         <h2>Histórico de lançamentos</h2>
         <table className="food-history-groups">
           <thead>
@@ -739,7 +740,7 @@ function Lancamentos({ cad, concluir }: any) {
                             Pessoas: <b>{grupo.itens.length}</b>
                           </span>
                         </div>
-                        <table className="history-detail-table">
+                        <TableViewport className="table-viewport-nested"><table className="history-detail-table">
                           <thead>
                             <tr>
                               <th>Funcionário</th>
@@ -764,7 +765,7 @@ function Lancamentos({ cad, concluir }: any) {
                               </tr>
                             ))}
                           </tbody>
-                        </table>
+                        </table></TableViewport>
                       </td>
                     </tr>
                   )}
@@ -780,7 +781,7 @@ function Lancamentos({ cad, concluir }: any) {
             )}
           </tbody>
         </table>
-      </div>
+      </TableViewport>
     </section>
   );
 }
@@ -1553,7 +1554,7 @@ function Relatorios({ cad, rows, filtros, setFiltros }: any) {
       </section>
       <section className="report-data">
         <h2>Dados do relatório</h2>
-        <div className="table-wrap">
+        <TableViewport className="table-wrap">
           <table
             className={
               tipoRelatorio === "custos_extras"
@@ -1619,7 +1620,7 @@ function Relatorios({ cad, rows, filtros, setFiltros }: any) {
               )}
             </tbody>
           </table>
-        </div>
+        </TableViewport>
       </section>
     </section>
   );

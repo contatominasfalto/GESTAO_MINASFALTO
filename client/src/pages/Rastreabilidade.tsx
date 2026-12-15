@@ -1,3 +1,4 @@
+import { TableViewport } from "@/components/TableViewport";
 import { useState } from "react";
 import { useLocation } from "wouter";
 import { ArrowLeft, Eye, RefreshCw, Search, ShieldCheck } from "lucide-react";
@@ -42,12 +43,12 @@ export default function Rastreabilidade() {
     </section>
 
     <section className="trace-summary"><strong>{query.data?.total || 0}</strong> evento(s) encontrado(s)<span>Dados mais recentes primeiro</span></section>
-    <section className="trace-table-frame"><table className="trace-table"><thead><tr><th>Data e hora</th><th>Usuário</th><th>Módulo</th><th>Ação</th><th>Registro</th><th>Descrição</th><th>Resultado</th><th>Detalhes</th></tr></thead><tbody>
+    <TableViewport className="trace-table-frame"><table className="trace-table"><thead><tr><th>Data e hora</th><th>Usuário</th><th>Módulo</th><th>Ação</th><th>Registro</th><th>Descrição</th><th>Resultado</th><th>Detalhes</th></tr></thead><tbody>
       {query.isLoading && <tr><td colSpan={8} className="trace-empty">Carregando trilha de auditoria...</td></tr>}
       {query.error && <tr><td colSpan={8} className="trace-empty trace-error">Não foi possível carregar: {query.error.message}</td></tr>}
       {!query.isLoading && !query.error && !query.data?.items.length && <tr><td colSpan={8} className="trace-empty">Nenhum evento encontrado para os filtros informados.</td></tr>}
       {query.data?.items.map((item: any) => <tr key={item.id}><td>{formatDate(item.occurredAt)}</td><td><strong>{item.displayName || item.username || "Sistema"}</strong>{item.username && <small>@{item.username}</small>}</td><td>{item.module}</td><td>{item.action}</td><td>{item.entityType || "—"}{item.entityId && <small>#{item.entityId}</small>}</td><td>{item.description}</td><td><span className={`trace-status ${item.result}`}>{item.result === "success" ? "Sucesso" : "Erro"}</span></td><td><button className="trace-icon" onClick={() => setSelected(item)} title="Visualizar detalhes"><Eye size={15}/></button></td></tr>)}
-    </tbody></table></section>
+    </tbody></table></TableViewport>
     <footer className="trace-pagination"><button disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>Anterior</button><span>Página {page} de {totalPages}</span><button disabled={page >= totalPages} onClick={() => setPage((p) => p + 1)}>Próxima</button></footer>
 
     <Dialog open={Boolean(selected)} onOpenChange={(open) => !open && setSelected(null)}><DialogContent className="trace-dialog"><DialogHeader><DialogTitle>Detalhes do evento #{selected?.id}</DialogTitle></DialogHeader>{selected && <div className="trace-detail">
