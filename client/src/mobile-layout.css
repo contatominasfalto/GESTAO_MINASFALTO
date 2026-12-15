@@ -134,6 +134,11 @@
   }
 
   .desktop-dialog [data-slot="dialog-header"] { padding-inline: 14px 58px; }
+  .desktop-dialog > :is(.desktop-form, .desktop-history) {
+    flex: 0 0 auto;
+    max-height: none;
+    overflow: visible;
+  }
   .desktop-dialog .form-grid { grid-template-columns: minmax(0, 1fr); }
   .desktop-dialog .form-grid .span-3 { grid-column: auto; }
   .desktop-dialog .desktop-form-actions { flex-wrap: wrap; }
