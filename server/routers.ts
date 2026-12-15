@@ -125,6 +125,9 @@ function canAccessCostPanel(value: unknown) {
 const costAccessProcedure = protectedProcedure;
 
 async function assertLicitacaoDocumentPermission(user: any, write = false) {
+  if (isCommercialHomologation()) {
+    throw new TRPCError({ code: "FORBIDDEN", message: "Documentos de Licitações está disponível somente no sistema local." });
+  }
   await accessDb.assertPermission(user, "licitacoes", "access");
   const effect = await accessDb.getEffectivePermission(
     user,
@@ -1128,7 +1131,12 @@ export const appRouter = router({
           })
           .optional()
       )
-      .query(({ input }) => db.listLicitacoes(input)),
+      .query(async ({ input }) => {
+        const registros = await db.listLicitacoes(input);
+        return isCommercialHomologation()
+          ? registros.map(registro => Object.assign({}, registro, { pastaDocumentos: "" }))
+          : registros;
+      }),
     alertasPregao: costAccessProcedure.query(() => db.listLicitacaoAlertasPregao()),
     exportarPdf: costAccessProcedure
       .input(
@@ -1272,6 +1280,9 @@ export const appRouter = router({
     create: costAccessProcedure
       .input(licitacaoSchema)
       .mutation(async ({ input, ctx }) => {
+        if (isCommercialHomologation()) {
+          return db.createLicitacao({ ...input, pastaDocumentos: "", criadoPor: ctx.user.name || "Sistema" });
+        }
         if (input.pastaDocumentos)
           await assertLicitacaoDocumentPermission(ctx.user, true);
         const pastaDocumentos = input.pastaDocumentos
@@ -1289,6 +1300,10 @@ export const appRouter = router({
       )
       .mutation(async ({ input, ctx }) => {
         const pastaAtual = await db.getLicitacaoDocumentPath(input.id);
+        if (isCommercialHomologation()) {
+          const saved = await db.updateLicitacao(input.id, { ...input.data, pastaDocumentos: pastaAtual });
+          return { ...saved, pastaDocumentos: "" };
+        }
         if (String(input.data.pastaDocumentos || "") !== pastaAtual) {
           await assertLicitacaoDocumentPermission(ctx.user, true);
         }

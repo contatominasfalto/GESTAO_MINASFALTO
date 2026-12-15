@@ -428,12 +428,12 @@ function LicitacaoPagination({
 export default function Licitacoes() {
   const utils = trpc.useUtils();
   const access = usePermissions();
-  const canViewDocuments = access.can("licitacoes", "documents");
+  const canViewDocuments = access.isSuccess && !access.data.commercialHomologation && access.can("licitacoes", "documents");
   const canRead = access.can("licitacoes", "read");
   const canExport = access.can("licitacoes", "export");
   const canCreate = access.can("licitacoes", "create");
   const canUpdate = access.can("licitacoes", "update");
-  const canManageDocuments = access.effect("licitacoes", "documents") === "allow";
+  const canManageDocuments = canViewDocuments && access.effect("licitacoes", "documents") === "allow";
   const [modal, setModal] = useState<ActiveModal>("menu");
   const [panelTab, setPanelTab] = useState<PanelTab>("geral");
   const [columnFilters, setColumnFilters] = useState<Record<string, string>>({});
@@ -1581,7 +1581,7 @@ export default function Licitacoes() {
         </SimpleModal>
       )}
 
-      {modal === "documentos" && documentosLicitacao && (
+      {canViewDocuments && modal === "documentos" && documentosLicitacao && (
         <SimpleModal title={`Documentos - ${documentosLicitacao.orgao} - ${documentosLicitacao.cidade}`} onClose={() => { setDocumentoVisualizado(null); setModal(null); }} wide>
           <section className="licitacao-documentos-modal">
             <div className="licitacao-documentos-path">
