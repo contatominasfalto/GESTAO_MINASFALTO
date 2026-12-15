@@ -8,6 +8,7 @@ import App from "./App";
 import { getLoginUrl } from "./const";
 import "./index.css";
 import "./table-layout.css";
+import "./mobile-layout.css";
 import { withAppBase } from "./lib/app-base";
 
 const queryClient = new QueryClient();

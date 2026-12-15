@@ -372,7 +372,7 @@ export default function Dashboard() {
       </form>
 
       <main className="desktop-grid-frame">
-        <TableViewport
+        <TableViewport mobileCards
           className="desktop-table-scroll keyboard-table-scroll"
           ref={pedidosTableRef}
           tabIndex={0}
@@ -419,23 +419,23 @@ export default function Dashboard() {
                         setIsEditPedidoOpen(true);
                       }}
                     >
-                      <td>{pedido.pedido}</td>
-                      <td>{pedido.dataPedido}</td>
-                      <td className="desktop-client"><span>{pedido.cliente}</span></td>
-                      <td className="desktop-status">
+                      <td data-column="Pedido">{pedido.pedido}</td>
+                      <td data-column="Data do pedido">{pedido.dataPedido}</td>
+                      <td data-column="Cliente" className="desktop-client"><span>{pedido.cliente}</span></td>
+                      <td data-column="Status" className="desktop-status">
                         {!homologation && formatStatus(pedido.status) === "PENDENTE" ? <span className="status-dot" /> : null}
                         {homologation ? pedido.status : formatStatus(pedido.status)}
                       </td>
-                      <td>{formatPrioridade(pedido.prioridade)}</td>
-                      <td className="num">{formatDecimal(pedido.qtdeTapFacil)}</td>
-                      <td className="num">{formatDecimal(pedido.qtdeGranel, 3)}</td>
+                      <td data-column="Prioridade">{formatPrioridade(pedido.prioridade)}</td>
+                      <td data-column="Tap F?cil" className="num">{formatDecimal(pedido.qtdeTapFacil)}</td>
+                      <td data-column="A Granel" className="num">{formatDecimal(pedido.qtdeGranel, 3)}</td>
                       {homologation && <>
-                        <td className="num">{"saldoTapFacil" in pedido && pedido.saldoTapFacil != null ? formatDecimal(pedido.saldoTapFacil) : "A conferir"}</td>
-                        <td className="num">{"saldoGranel" in pedido && pedido.saldoGranel != null ? formatDecimal(pedido.saldoGranel, 3) : "A conferir"}</td>
+                        <td data-column="Saldo Tap F?cil (sacos)" className="num">{"saldoTapFacil" in pedido && pedido.saldoTapFacil != null ? formatDecimal(pedido.saldoTapFacil) : "A conferir"}</td>
+                        <td data-column="Saldo a granel (t)" className="num">{"saldoGranel" in pedido && pedido.saldoGranel != null ? formatDecimal(pedido.saldoGranel, 3) : "A conferir"}</td>
                       </>}
-                      <td className="num">{homologation && pedido.totalPedido == null ? "—" : formatCurrency(pedido.totalPedido)}</td>
-                      <td className="num">{homologation && pedido.saldo == null ? "—" : formatCurrency(pedido.saldo)}</td>
-                      <td>{pedido.dataEntrega}</td>
+                      <td data-column="Total (R$)" className="num">{homologation && pedido.totalPedido == null ? "—" : formatCurrency(pedido.totalPedido)}</td>
+                      <td data-column="Saldo (R$)" className="num">{homologation && pedido.saldo == null ? "—" : formatCurrency(pedido.saldo)}</td>
+                      <td data-column="Data Entrega">{pedido.dataEntrega}</td>
                     </tr>
                   );
                 })

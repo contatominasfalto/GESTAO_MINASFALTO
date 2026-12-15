@@ -164,9 +164,10 @@ function DialogContent({
 
   const handlePointerDown = React.useCallback(
     (event: React.PointerEvent<HTMLDivElement>) => {
-      if (event.button !== 0) return;
+      if (event.button !== 0 || event.pointerType !== "mouse") return;
 
       const target = event.target as HTMLElement;
+      if (target.closest("button, input, select, textarea, a")) return;
       const canDrag = Boolean(
         target.closest('[data-slot="dialog-header"], [data-drag-handle="true"]')
       );

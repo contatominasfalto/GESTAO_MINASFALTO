@@ -1652,7 +1652,7 @@ export default function CustoObras({ homologation = false }: { homologation?: bo
           </section>
 
           <main className="desktop-grid-frame costs-grid-frame">
-            <TableViewport
+            <TableViewport mobileCards
               className="desktop-table-scroll keyboard-table-scroll"
               ref={pedidosTableRef}
               tabIndex={0}
@@ -1696,12 +1696,21 @@ export default function CustoObras({ homologation = false }: { homologation?: bo
                           onClick={() => setSelectedPedido(pedido)}
                           onDoubleClick={() => openPedidoModal(pedido)}
                         >
-                          <td>{pedido.pedido}</td>
-                          <td>{pedido.dataPedido}</td>
-                          <td className="desktop-client" title={pedido.materiais || ""}>{pedido.cliente}</td>
-                          <td className="desktop-status">{pedido.status}</td>
-                          <td className="num">{formatCurrency(pedido.totalPedido)}</td>
-                          <td className={`num ${isNegativeAmount(pedido.saldo) ? "negative-amount" : ""}`}>
+                          <td data-column="Pedido">
+                            {pedido.pedido}
+                            <button type="button" className="table-mobile-action" onClick={event => {
+                              event.stopPropagation();
+                              setSelectedPedido(pedido);
+                              openPedidoModal(pedido);
+                            }}>
+                              Abrir pedido
+                            </button>
+                          </td>
+                          <td data-column="Data do pedido">{pedido.dataPedido}</td>
+                          <td data-column="Cliente" className="desktop-client" title={pedido.materiais || ""}>{pedido.cliente}</td>
+                          <td data-column="Status" className="desktop-status">{pedido.status}</td>
+                          <td data-column="Receita (R$)" className="num">{formatCurrency(pedido.totalPedido)}</td>
+                          <td data-column="Saldo (R$)" className={`num ${isNegativeAmount(pedido.saldo) ? "negative-amount" : ""}`}>
                             {formatCurrency(pedido.saldo)}
                           </td>
                         </tr>
@@ -1786,7 +1795,7 @@ export default function CustoObras({ homologation = false }: { homologation?: bo
           </section>
 
           <main className="desktop-grid-frame costs-grid-frame">
-            <TableViewport
+            <TableViewport mobileCards
               className="desktop-table-scroll keyboard-table-scroll"
               ref={despesasTableRef}
               tabIndex={0}
@@ -1854,17 +1863,17 @@ export default function CustoObras({ homologation = false }: { homologation?: bo
                         className={currentDespesa?.id === despesa.id ? "selected" : ""}
                         onClick={() => setSelectedDespesaId(despesa.id)}
                       >
-                        <td>{despesa.codigoFornecedorCliente}</td>
-                        <td className="desktop-client">{despesa.fornecedorCliente}</td>
-                        <td>{despesa.numeroDocumento}</td>
-                        <td>{despesa.tipoConta}</td>
-                        <td>{despesa.tipoDocumento}</td>
-                        <td>{formatDateBR(despesa.dataEmissao)}</td>
-                        <td>{formatDateBR(despesa.dataVencimento)}</td>
-                        <td className="num">{formatCurrency(despesa.valorTotalDocumento)}</td>
-                        <td className="expense-complement" title={despesa.complemento || ""}>{despesa.complemento}</td>
-                        <td>{despesa.observacoesAprovacao}</td>
-                        <td className="linked-order-code">{despesa.vinculado ?? "—"}</td>
+                        <td data-column="C?digo Forn./Cliente">{despesa.codigoFornecedorCliente}</td>
+                        <td data-column="Fornecedor/Cliente" className="desktop-client">{despesa.fornecedorCliente}</td>
+                        <td data-column="N?mero do documento">{despesa.numeroDocumento}</td>
+                        <td data-column="Tipo de conta">{despesa.tipoConta}</td>
+                        <td data-column="Tipo de documento">{despesa.tipoDocumento}</td>
+                        <td data-column="Data de emiss?o">{formatDateBR(despesa.dataEmissao)}</td>
+                        <td data-column="Data de vencimento">{formatDateBR(despesa.dataVencimento)}</td>
+                        <td data-column="Valor total" className="num">{formatCurrency(despesa.valorTotalDocumento)}</td>
+                        <td data-column="Complemento" className="expense-complement" title={despesa.complemento || ""}>{despesa.complemento}</td>
+                        <td data-column="Observa??es (aprova??o)">{despesa.observacoesAprovacao}</td>
+                        <td data-column="Vinculado" className="linked-order-code">{despesa.vinculado ?? "—"}</td>
                       </tr>
                     ))
                   )}

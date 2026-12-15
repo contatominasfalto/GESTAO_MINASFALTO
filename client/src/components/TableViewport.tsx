@@ -1,10 +1,11 @@
 import { forwardRef, useEffect, useId, useRef, useState } from "react";
 import type { CSSProperties, HTMLAttributes } from "react";
 
-export const TableViewport = forwardRef<HTMLDivElement, HTMLAttributes<HTMLDivElement>>(
-  function TableViewport({ children, className, style, tabIndex = 0, "aria-label": label, ...props }, ref) {
+export const TableViewport = forwardRef<HTMLDivElement, HTMLAttributes<HTMLDivElement> & { mobileCards?: boolean }>(
+  function TableViewport({ children, className, style, mobileCards, tabIndex = 0, "aria-label": label, ...props }, ref) {
     const body = useRef<HTMLDivElement | null>(null);
     const tableId = useId();
+    const [showGrid, setShowGrid] = useState(false);
     const [horizontal, setHorizontal] = useState({ max: 0, position: 0, thumb: 100 });
     const [vertical, setVertical] = useState({ max: 0, position: 0, thumb: 100 });
 
@@ -36,7 +37,20 @@ export const TableViewport = forwardRef<HTMLDivElement, HTMLAttributes<HTMLDivEl
     }, [children]);
 
     return (
-      <div className={`table-viewport ${className ?? ""}`} style={style}>
+      <div className={`table-viewport ${mobileCards && !showGrid ? "table-viewport-cards" : ""} ${className ?? ""}`} style={style}>
+        {mobileCards && (
+          <button
+            type="button"
+            className="table-mobile-view"
+            aria-controls={props.id ?? tableId}
+            onClick={() => {
+              body.current?.scrollTo(0, 0);
+              setShowGrid(current => !current);
+            }}
+          >
+            {showGrid ? "Ver em cartões" : "Ver grade e ordenação"}
+          </button>
+        )}
         <div className="table-viewport-scroll-area">
           <div
             {...props}
