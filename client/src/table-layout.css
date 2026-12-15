@@ -142,8 +142,8 @@ body {
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  height: 100vh;
-  height: 100dvh;
+  height: calc(100 * var(--layout-vh));
+  height: calc(100 * var(--layout-dvh));
   min-height: 0;
   overflow: hidden;
 }
@@ -207,7 +207,7 @@ body {
 .food-history-groups { min-width: 650px; }
 .history-detail-table { min-width: 580px; }
 .history-table { min-width: 520px; }
-.food-page .table-wrap.table-viewport { max-height: min(64dvh, 620px); }
+.food-page .table-wrap.table-viewport { max-height: min(calc(64 * var(--layout-dvh)), 620px); }
 .table-viewport-nested { max-height: 255px; }
 
 .trace-filters {
@@ -216,7 +216,7 @@ body {
 
 @media (max-width: 850px) {
   .home-shell { box-sizing: border-box; }
-  .home-content { min-height: clamp(220px, 44dvh, 450px); }
+  .home-content { min-height: clamp(220px, calc(44 * var(--layout-dvh)), 450px); }
   .desktop-toolbar { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .licitacao-page .desktop-toolbar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .licitacao-page .desktop-toolbar .desktop-search { grid-column: 1 / -1; width: 100%; }
@@ -237,7 +237,7 @@ body {
   .costs-shell, .commercial-dashboard-shell, .licitacao-page, .stock-page, .users-page, .trace-page {
     height: auto;
     max-height: none;
-    min-height: 100dvh;
+    min-height: calc(100 * var(--layout-dvh));
     overflow: visible;
   }
 
@@ -248,7 +248,7 @@ body {
   .users-page > .users-table-wrap,
   .trace-page > .trace-table-frame {
     flex: none;
-    height: clamp(235px, 52dvh, 420px);
+    height: clamp(235px, calc(52 * var(--layout-dvh)), 420px);
   }
 
   .desktop-titlebar { flex-wrap: wrap; }

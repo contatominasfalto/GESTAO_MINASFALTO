@@ -116,6 +116,7 @@
   .table-mobile-action { margin-inline-start: 8px; }
 
   [data-slot="dialog-content"][data-slot="dialog-content"] {
+    box-sizing: border-box;
     inset: 0 !important;
     transform: none !important;
     translate: none !important;

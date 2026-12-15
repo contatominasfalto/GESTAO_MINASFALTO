@@ -1,7 +1,7 @@
 .stock-page {
   width: 100%;
   margin: 0 auto;
-  height: 100vh;
+  height: calc(100 * var(--layout-vh));
   padding: 0;
   display: flex;
   flex-direction: column;
@@ -262,9 +262,9 @@
 [data-slot="dialog-content"].stock-dialog {
   display: grid;
   box-sizing: border-box;
-  width: min(672px, calc(100vw - 32px));
+  width: min(672px, calc(calc(100 * var(--layout-vw)) - 32px));
   max-width: 672px;
-  max-height: calc(100vh - 32px);
+  max-height: calc(calc(100 * var(--layout-vh)) - 32px);
   overflow-y: auto;
   gap: 20px;
   padding: 26px 28px 24px;
@@ -447,7 +447,7 @@
 
 @media (max-width: 600px) {
   [data-slot="dialog-content"].stock-dialog {
-    width: calc(100vw - 20px);
+    width: calc(calc(100 * var(--layout-vw)) - 20px);
     padding: 20px;
   }
 

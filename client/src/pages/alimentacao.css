@@ -1,7 +1,7 @@
 .food-page {
-  min-height: 100vh;
+  min-height: calc(100 * var(--layout-vh));
   width: 100%;
-  max-width: 100vw;
+  max-width: calc(100 * var(--layout-vw));
   overflow-x: hidden;
   box-sizing: border-box;
   background: #eef3f8;
@@ -78,7 +78,7 @@
   margin-top: 9px;
 }
 .food-dashboard {
-  min-height: calc(100vh - 145px);
+  min-height: calc(calc(100 * var(--layout-vh)) - 145px);
 }
 .dashboard-kpis {
   grid-template-columns: repeat(6, minmax(145px, 1fr));
@@ -427,7 +427,7 @@
   background: #f8fbfe;
   padding: 12px;
   min-height: 480px;
-  height: 58vh;
+  height: calc(58 * var(--layout-vh));
   max-height: 680px;
   overflow: auto;
 }
@@ -559,7 +559,7 @@
   }
   .food-history {
     min-height: 420px;
-    height: 52vh;
+    height: calc(52 * var(--layout-vh));
   }
   .history-detail-meta {
     grid-template-columns: 1fr;

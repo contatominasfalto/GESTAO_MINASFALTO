@@ -9,6 +9,7 @@ import { getLoginUrl } from "./const";
 import "./index.css";
 import "./table-layout.css";
 import "./mobile-layout.css";
+import "./desktop-density.css";
 import { withAppBase } from "./lib/app-base";
 
 const queryClient = new QueryClient();

@@ -1,0 +1,21 @@
+:root {
+  --desktop-density: 1;
+  --layout-vh: calc(1vh / var(--desktop-density));
+  --layout-dvh: var(--layout-vh);
+  --layout-vw: calc(1vw / var(--desktop-density));
+}
+
+@supports (height: 1dvh) {
+  :root { --layout-dvh: calc(1dvh / var(--desktop-density)); }
+}
+
+@supports (zoom: 0.75) {
+  @media (min-width: 1024px) and (hover: hover) and (pointer: fine) {
+    :root[data-desktop-density="compact"] {
+      --desktop-density: 0.75;
+      zoom: var(--desktop-density);
+    }
+    :root[data-desktop-density="compact"] .home-shell { box-sizing: border-box; }
+    :root[data-desktop-density="compact"] .home-sidebar { min-height: 0; }
+  }
+}

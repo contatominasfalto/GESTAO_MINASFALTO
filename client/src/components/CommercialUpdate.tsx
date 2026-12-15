@@ -99,7 +99,7 @@ function HopExecutionLog({ id, running }: { id: string; running: boolean }) {
             {downloading ? "Baixando…" : "Baixar log completo"}
           </button>
           {downloadError && <p role="alert">{downloadError}</p>}
-          <pre tabIndex={0} aria-label="Saída do Hop" style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", maxHeight: "40vh", overflowY: "auto" }}>
+          <pre tabIndex={0} aria-label="Saída do Hop" style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", maxHeight: "calc(40 * var(--layout-vh))", overflowY: "auto" }}>
             {log.data.lines.map(formatLogLine).join("\n")}
           </pre>
           {offset > 0 && <button type="button" onClick={() => setOffset(offset - 200)}>Linhas anteriores</button>}

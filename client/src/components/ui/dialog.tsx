@@ -19,6 +19,10 @@ const DialogCompositionContext = React.createContext<{
 export const useDialogComposition = () =>
   React.useContext(DialogCompositionContext);
 
+function getLayoutScale() {
+  return Number(getComputedStyle(document.documentElement).zoom) || 1;
+}
+
 function Dialog({
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Root>) {
@@ -135,10 +139,11 @@ function DialogContent({
     const width = content?.offsetWidth ?? 0;
     const height = content?.offsetHeight ?? 0;
     const margin = 8;
+    const scale = getLayoutScale();
 
     return {
-      x: Math.min(Math.max(x, margin), Math.max(margin, window.innerWidth - width - margin)),
-      y: Math.min(Math.max(y, margin), Math.max(margin, window.innerHeight - height - margin)),
+      x: Math.min(Math.max(x, margin), Math.max(margin, window.innerWidth / scale - width - margin)),
+      y: Math.min(Math.max(y, margin), Math.max(margin, window.innerHeight / scale - height - margin)),
     };
   }, []);
 
@@ -147,8 +152,9 @@ function DialogContent({
       const content = contentRef.current;
       if (!content) return;
 
-      const nextX = (window.innerWidth - content.offsetWidth) / 2;
-      const nextY = (window.innerHeight - content.offsetHeight) / 2;
+      const scale = getLayoutScale();
+      const nextX = (window.innerWidth / scale - content.offsetWidth) / 2;
+      const nextY = (window.innerHeight / scale - content.offsetHeight) / 2;
       setPosition(clampPosition(nextX, nextY));
     });
   }, [clampPosition]);
@@ -192,11 +198,12 @@ function DialogContent({
     (event: React.PointerEvent<HTMLDivElement>) => {
       const activeDrag = dragState.current;
       if (!activeDrag || activeDrag.pointerId !== event.pointerId) return;
+      const scale = getLayoutScale();
 
       setPosition(
         clampPosition(
-          activeDrag.originX + event.clientX - activeDrag.startX,
-          activeDrag.originY + event.clientY - activeDrag.startY
+          activeDrag.originX + (event.clientX - activeDrag.startX) / scale,
+          activeDrag.originY + (event.clientY - activeDrag.startY) / scale
         )
       );
     },

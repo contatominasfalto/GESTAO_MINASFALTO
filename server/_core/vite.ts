@@ -8,6 +8,13 @@ import fs from "fs";
 import { type Server } from "http";
 import { nanoid } from "nanoid";
 import path from "path";
+import { isCommercialHomologation } from "../commercial-homologation";
+
+function configureClientHtml(template: string) {
+  return isCommercialHomologation()
+    ? template.replace('<html lang="pt-BR">', '<html lang="pt-BR" data-desktop-density="compact">')
+    : template;
+}
 
 export async function setupVite(app: Express, server: Server) {
   const [{ createServer: createViteServer }, { default: viteConfig }] =
@@ -44,7 +51,7 @@ export async function setupVite(app: Express, server: Server) {
         `src="/src/main.tsx"`,
         `src="/src/main.tsx?v=${nanoid()}"`
       );
-      const page = await vite.transformIndexHtml(url, template);
+      const page = await vite.transformIndexHtml(url, configureClientHtml(template));
       res.status(200).set({ "Content-Type": "text/html" }).end(page);
     } catch (e) {
       vite.ssrFixStacktrace(e as Error);
@@ -65,27 +72,29 @@ export function serveStatic(app: Express, appBasePath = "") {
     );
   }
 
-  const staticMiddleware = express.static(distPath);
+  const staticMiddleware = express.static(distPath, { index: false });
   const staticErrorHandler = (error: Error, _req: Request, res: Response, next: NextFunction) => {
     console.error(`[Static] ${error.message}`);
     if (res.headersSent) return next(error);
     res.status(404).end();
   };
 
-  if (appBasePath) {
-    app.use(appBasePath, staticMiddleware, staticErrorHandler);
-  }
-
-  app.use(staticMiddleware, staticErrorHandler);
-
+  let clientHtml: string | undefined;
   const sendIndex = (_req: Request, res: Response) => {
     if (!fs.existsSync(indexPath)) {
       res.status(500).send("Client build not found. Run npm run build before npm start.");
       return;
     }
 
-    res.sendFile(indexPath);
+    clientHtml ??= configureClientHtml(fs.readFileSync(indexPath, "utf8"));
+    res.type("html").send(clientHtml);
   };
+
+  app.get(appBasePath ? ["/index.html", `${appBasePath}/index.html`] : "/index.html", sendIndex);
+  if (appBasePath) {
+    app.use(appBasePath, staticMiddleware, staticErrorHandler);
+  }
+  app.use(staticMiddleware, staticErrorHandler);
 
   // fall through to index.html if the file doesn't exist
   if (appBasePath) {

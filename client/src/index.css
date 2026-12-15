@@ -319,7 +319,7 @@ table :is(th, td) :where(a, button, input, select, textarea, label, span, strong
 
 /* Desktop original style */
 .desktop-shell {
-  min-height: 100vh;
+  min-height: calc(100 * var(--layout-vh));
   background: var(--sap-shell);
   color: #111827;
   font-family: "Segoe UI", Arial, sans-serif;
@@ -333,8 +333,8 @@ table :is(th, td) :where(a, button, input, select, textarea, label, span, strong
  * pedidos recebe rolagem, mantendo também o cabeçalho das colunas visível.
  */
 .commercial-dashboard-shell {
-  height: 100vh;
-  height: 100dvh;
+  height: calc(100 * var(--layout-vh));
+  height: calc(100 * var(--layout-dvh));
   min-height: 0;
   display: flex;
   flex-direction: column;
@@ -471,11 +471,11 @@ table :is(th, td) :where(a, button, input, select, textarea, label, span, strong
 }
 
 .activities-window {
-  width: min(880px, 92vw) !important;
+  width: min(880px, calc(92 * var(--layout-vw))) !important;
   max-width: 880px !important;
-  height: calc(100vh - 80px);
-  min-height: min(680px, calc(100vh - 80px));
-  max-height: calc(100vh - 80px) !important;
+  height: calc(calc(100 * var(--layout-vh)) - 80px);
+  min-height: min(680px, calc(calc(100 * var(--layout-vh)) - 80px));
+  max-height: calc(calc(100 * var(--layout-vh)) - 80px) !important;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -708,7 +708,7 @@ table :is(th, td) :where(a, button, input, select, textarea, label, span, strong
 }
 
 .desktop-search {
-  width: min(484px, 38vw);
+  width: min(484px, calc(38 * var(--layout-vw)));
   min-width: 220px;
   flex: 1 1 260px;
   height: 27px;
@@ -769,7 +769,7 @@ table :is(th, td) :where(a, button, input, select, textarea, label, span, strong
 }
 
 .desktop-grid-frame {
-  height: calc(100vh - 165px);
+  height: calc(calc(100 * var(--layout-vh)) - 165px);
   padding: 0 8px;
   background: var(--sap-panel);
 }
@@ -986,7 +986,7 @@ table :is(th, td) :where(a, button, input, select, textarea, label, span, strong
 }
 
 [data-slot="dialog-content"].desktop-dialog {
-  max-height: calc(100vh - 40px);
+  max-height: calc(calc(100 * var(--layout-vh)) - 40px);
   z-index: 145;
   translate: none !important;
 }
@@ -1082,7 +1082,7 @@ table :is(th, td) :where(a, button, input, select, textarea, label, span, strong
 .desktop-dialog > .desktop-history {
   padding: 0 20px 10px;
   overflow: auto;
-  max-height: calc(100vh - 126px);
+  max-height: calc(calc(100 * var(--layout-vh)) - 126px);
 }
 
 .desktop-form input,
@@ -1167,7 +1167,7 @@ table :is(th, td) :where(a, button, input, select, textarea, label, span, strong
 }
 
 .login-shell {
-  min-height: 100vh;
+  min-height: calc(100 * var(--layout-vh));
   background: var(--sap-shell);
   color: var(--sap-text);
   display: flex;
@@ -1178,7 +1178,7 @@ table :is(th, td) :where(a, button, input, select, textarea, label, span, strong
 }
 
 .login-card {
-  width: min(760px, calc(100vw - 32px));
+  width: min(760px, calc(calc(100 * var(--layout-vw)) - 32px));
   min-height: 430px;
   background: var(--sap-panel);
   display: grid;
@@ -1346,7 +1346,7 @@ table :is(th, td) :where(a, button, input, select, textarea, label, span, strong
 
 /* Home shell */
 .home-shell {
-  min-height: 100vh;
+  min-height: calc(100 * var(--layout-vh));
   display: grid;
   grid-template-columns: 282px minmax(0, 1fr);
   background: var(--sap-shell);
@@ -1360,7 +1360,7 @@ table :is(th, td) :where(a, button, input, select, textarea, label, span, strong
 }
 
 .home-sidebar {
-  min-height: 100vh;
+  min-height: calc(100 * var(--layout-vh));
   display: flex;
   flex-direction: column;
   background: linear-gradient(#f8fafc, #d7e1ec);
@@ -1382,7 +1382,7 @@ table :is(th, td) :where(a, button, input, select, textarea, label, span, strong
 }
 
 .home-logo {
-  width: min(420px, 72vw);
+  width: min(420px, calc(72 * var(--layout-vw)));
   height: auto;
   max-height: 240px;
   display: block;
@@ -1523,7 +1523,7 @@ table :is(th, td) :where(a, button, input, select, textarea, label, span, strong
 
 .home-content {
   min-width: 0;
-  min-height: 100vh;
+  min-height: calc(100 * var(--layout-vh));
   display: flex;
   flex-direction: column;
   background: var(--sap-panel);
@@ -1591,7 +1591,7 @@ table :is(th, td) :where(a, button, input, select, textarea, label, span, strong
 }
 
 [data-slot="dialog-content"].commercial-update-dialog {
-  width: min(600px, calc(100vw - 24px));
+  width: min(600px, calc(calc(100 * var(--layout-vw)) - 24px));
   max-width: none;
   overflow: hidden;
   color: var(--sap-text);
@@ -1614,7 +1614,7 @@ table :is(th, td) :where(a, button, input, select, textarea, label, span, strong
   overflow-y: auto;
   display: grid;
   gap: 12px;
-  padding: 16px clamp(12px, 4vw, 20px) 20px;
+  padding: 16px clamp(12px, calc(4 * var(--layout-vw)), 20px) 20px;
 }
 
 .commercial-update-run {
@@ -1714,7 +1714,7 @@ table :is(th, td) :where(a, button, input, select, textarea, label, span, strong
   display: block;
   width: 100%;
   height: auto;
-  max-height: 62vh;
+  max-height: calc(62 * var(--layout-vh));
   object-fit: contain;
 }
 
@@ -1766,7 +1766,7 @@ table :is(th, td) :where(a, button, input, select, textarea, label, span, strong
 .home-center {
   position: relative;
   z-index: 1;
-  width: min(520px, calc(100vw - 48px));
+  width: min(520px, calc(calc(100 * var(--layout-vw)) - 48px));
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1818,7 +1818,7 @@ table :is(th, td) :where(a, button, input, select, textarea, label, span, strong
   }
 
   .home-content {
-    min-height: calc(100vh - 68px);
+    min-height: calc(calc(100 * var(--layout-vh)) - 68px);
   }
 
   .home-shell-collapsed .home-sidebar {
@@ -1834,7 +1834,7 @@ table :is(th, td) :where(a, button, input, select, textarea, label, span, strong
   }
 
   .home-logo {
-    width: min(330px, 78vw);
+    width: min(330px, calc(78 * var(--layout-vw)));
   }
 
   .home-brand .home-logo {
@@ -1937,7 +1937,7 @@ table :is(th, td) :where(a, button, input, select, textarea, label, span, strong
 }
 
 .history-table-wrap {
-  height: min(395px, calc(100vh - 180px));
+  height: min(395px, calc(calc(100 * var(--layout-vh)) - 180px));
   overflow: auto;
   border: 1px solid #cbd2d8;
   background: #ffffff;
@@ -2083,11 +2083,11 @@ table :is(th, td) :where(a, button, input, select, textarea, label, span, strong
 .licitacao-page {
   box-sizing: border-box;
   width: 100%;
-  height: 100vh;
-  height: 100dvh;
-  max-height: 100vh;
-  max-height: 100dvh;
-  min-height: 100vh;
+  height: calc(100 * var(--layout-vh));
+  height: calc(100 * var(--layout-dvh));
+  max-height: calc(100 * var(--layout-vh));
+  max-height: calc(100 * var(--layout-dvh));
+  min-height: calc(100 * var(--layout-vh));
   background: var(--sap-bg);
   color: var(--sap-text);
   display: flex;
@@ -2489,7 +2489,7 @@ table :is(th, td) :where(a, button, input, select, textarea, label, span, strong
 .licitacao-table tbody tr { height: auto; }
 
 /* Controle de usuários */
-.users-page, .users-denied { min-height: 100vh; background: #f3f7fb; color: #071b32; padding: 16px; font-family: Arial, sans-serif; }
+.users-page, .users-denied { min-height: calc(100 * var(--layout-vh)); background: #f3f7fb; color: #071b32; padding: 16px; font-family: Arial, sans-serif; }
 .users-header { min-height: 70px; border: 1px solid #9bb4cc; background: #dce9f5; display: flex; align-items: center; justify-content: space-between; padding: 12px 18px; }
 .users-header > div { display: flex; align-items: center; gap: 12px; }
 .users-header h1 { font-size: 20px; font-weight: 800; margin: 0; }
@@ -2517,9 +2517,9 @@ table :is(th, td) :where(a, button, input, select, textarea, label, span, strong
 .users-status-archived { color: #6b7280; background: #edf0f2; border-color: #aab1b8; }
 .users-state { padding: 35px !important; text-align: center; }.users-error { color: #a51616; }
 .users-dialog[data-slot="dialog-content"] {
-  width: min(760px, 94vw) !important;
+  width: min(760px, calc(94 * var(--layout-vw))) !important;
   max-width: none !important;
-  max-height: calc(100vh - 48px);
+  max-height: calc(calc(100 * var(--layout-vh)) - 48px);
   padding: 0 !important;
   gap: 0 !important;
   overflow: hidden;
@@ -2576,7 +2576,7 @@ table :is(th, td) :where(a, button, input, select, textarea, label, span, strong
 .users-form .users-form-error { background: #fde8e8; border-color: #c85a5a; color: #8e1515; font-weight: 700; }
 .users-dialog-footer { min-height: 58px; border-top: 1px solid #bfd0df; background: #e6eef6; padding: 11px 18px; display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
 .users-dialog-footer > span { margin-right: auto; font-size: 12px; }
-.users-permissions-dialog { width: min(980px, 96vw) !important; height: min(86vh, 820px); display: flex !important; flex-direction: column; }
+.users-permissions-dialog { width: min(980px, calc(96 * var(--layout-vw))) !important; height: min(calc(86 * var(--layout-vh)), 820px); display: flex !important; flex-direction: column; }
 .users-permissions-scroll { overflow-y: auto; flex: 1; min-height: 0; border: 1px solid #bfd0df; padding: 10px; background: #fff; }
 .users-help { margin-top: 14px; background: #eef5fb; border: 1px solid #bfd0df; padding: 9px; font-size: 12px; }
 .users-permission-module { border: 1px solid #aabfd2; margin-bottom: 10px; }
@@ -2626,9 +2626,9 @@ table :is(th, td) :where(a, button, input, select, textarea, label, span, strong
 
 .licitacao-modal {
   position: relative;
-  width: min(1180px, calc(100vw - 52px));
-  min-height: min(430px, calc(100vh - 80px));
-  max-height: calc(100vh - 56px);
+  width: min(1180px, calc(calc(100 * var(--layout-vw)) - 52px));
+  min-height: min(430px, calc(calc(100 * var(--layout-vh)) - 80px));
+  max-height: calc(calc(100 * var(--layout-vh)) - 56px);
   overflow: auto;
   background: #f4f7fb;
   border: 1px solid var(--sap-line);
@@ -2638,14 +2638,14 @@ table :is(th, td) :where(a, button, input, select, textarea, label, span, strong
 }
 
 .licitacao-modal-menu {
-  width: min(1040px, calc(100vw - 70px));
-  min-height: min(360px, calc(100vh - 90px));
+  width: min(1040px, calc(calc(100 * var(--layout-vw)) - 70px));
+  min-height: min(360px, calc(calc(100 * var(--layout-vh)) - 90px));
   padding: 34px 28px 28px;
 }
 
 .licitacao-modal-wide {
-  width: min(1320px, calc(100vw - 52px));
-  min-height: min(460px, calc(100vh - 76px));
+  width: min(1320px, calc(calc(100 * var(--layout-vw)) - 52px));
+  min-height: min(460px, calc(calc(100 * var(--layout-vh)) - 76px));
 }
 
 .licitacao-modal-backdrop-fullscreen {
@@ -2653,18 +2653,18 @@ table :is(th, td) :where(a, button, input, select, textarea, label, span, strong
 }
 
 .licitacao-modal-fullscreen {
-  width: 90vw;
-  height: 90vh;
-  min-height: 90vh;
-  max-height: 90vh;
+  width: calc(90 * var(--layout-vw));
+  height: calc(90 * var(--layout-vh));
+  min-height: calc(90 * var(--layout-vh));
+  max-height: calc(90 * var(--layout-vh));
   padding: 34px 20px 18px;
 }
 
 .licitacao-modal-delivery {
   --delivery-columns: 30px minmax(260px, 2.35fr) minmax(160px, 1.2fr) minmax(130px, 1fr) minmax(170px, 1.2fr) minmax(250px, 1.65fr) minmax(150px, 0.9fr);
-  width: min(1580px, calc(100vw - 70px));
-  min-height: min(720px, calc(100vh - 70px));
-  max-height: calc(100vh - 54px);
+  width: min(1580px, calc(calc(100 * var(--layout-vw)) - 70px));
+  min-height: min(720px, calc(calc(100 * var(--layout-vh)) - 70px));
+  max-height: calc(calc(100 * var(--layout-vh)) - 54px);
   padding: 54px 30px 28px;
 }
 
@@ -2792,13 +2792,13 @@ table :is(th, td) :where(a, button, input, select, textarea, label, span, strong
 .licitacao-documentos-preview { margin-top: 12px; border: 1px solid var(--sap-line); background: #fff; }
 .licitacao-documentos-preview header { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 8px; }
 .licitacao-documentos-preview strong { flex: 1 1 180px; overflow-wrap: anywhere; }
-.licitacao-documentos-preview iframe { display: block; width: 100%; height: min(58dvh, 640px); border: 0; }
-.licitacao-documentos-preview img { display: block; max-width: 100%; max-height: 58dvh; margin: auto; object-fit: contain; }
+.licitacao-documentos-preview iframe { display: block; width: 100%; height: min(calc(58 * var(--layout-dvh)), 640px); border: 0; }
+.licitacao-documentos-preview img { display: block; max-width: 100%; max-height: calc(58 * var(--layout-dvh)); margin: auto; object-fit: contain; }
 .licitacao-documentos-toolbar { display: flex; align-items: stretch; gap: 8px; margin-top: 12px; }
 .licitacao-documentos-new-folder { display: flex; flex: 1; min-width: 260px; gap: 6px; }
 .licitacao-documentos-new-folder input,
 .licitacao-documentos-rename { min-width: 0; flex: 1; border: 1px solid var(--sap-line); background: #fff; padding: 6px 8px; font: inherit; }
-.licitacao-documentos-lista { margin-top: 14px; height: min(52vh, 520px); overflow: auto; border: 1px solid var(--sap-line); background: #fff; }
+.licitacao-documentos-lista { margin-top: 14px; height: min(calc(52 * var(--layout-vh)), 520px); overflow: auto; border: 1px solid var(--sap-line); background: #fff; }
 .licitacao-documentos-lista > span { display: block; padding: 18px; text-align: center; }
 .licitacao-documentos-error { color: #a32525; }
 .licitacao-documentos-lista .desktop-table { width: 100%; table-layout: fixed; }
@@ -2982,8 +2982,8 @@ table :is(th, td) :where(a, button, input, select, textarea, label, span, strong
 }
 
 .licitacao-pregao-alert {
-  width: min(650px, calc(100vw - 48px));
-  max-height: calc(100vh - 48px);
+  width: min(650px, calc(calc(100 * var(--layout-vw)) - 48px));
+  max-height: calc(calc(100 * var(--layout-vh)) - 48px);
   overflow: auto;
   border: 2px solid #c62828;
   border-top: 7px solid #d89000;
@@ -3049,8 +3049,8 @@ table :is(th, td) :where(a, button, input, select, textarea, label, span, strong
 }
 
 .licitacao-expiry-alert {
-  width: min(620px, calc(100vw - 48px));
-  max-height: calc(100vh - 64px);
+  width: min(620px, calc(calc(100 * var(--layout-vw)) - 48px));
+  max-height: calc(calc(100 * var(--layout-vh)) - 64px);
   overflow: auto;
   border: 1px solid #75899d;
   border-top: 4px solid var(--sap-yellow);
@@ -3176,7 +3176,7 @@ table :is(th, td) :where(a, button, input, select, textarea, label, span, strong
 
 .licitacao-adesoes-table-wrap {
   flex: 0 0 auto !important;
-  height: calc(90vh - 350px) !important;
+  height: calc(calc(90 * var(--layout-vh)) - 350px) !important;
   min-height: 320px;
   max-height: none;
   overflow-x: auto;
@@ -3402,7 +3402,7 @@ table :is(th, td) :where(a, button, input, select, textarea, label, span, strong
 }
 
 .licitacao-list-scroll {
-  max-height: min(42vh, 470px);
+  max-height: min(calc(42 * var(--layout-vh)), 470px);
   margin-top: 16px;
 }
 
@@ -3414,7 +3414,7 @@ table :is(th, td) :where(a, button, input, select, textarea, label, span, strong
   display: flex;
   flex-direction: column;
   gap: 8px;
-  max-height: calc(100vh - 190px);
+  max-height: calc(calc(100 * var(--layout-vh)) - 190px);
   overflow: auto;
   padding-right: 4px;
 }
@@ -3570,7 +3570,7 @@ table :is(th, td) :where(a, button, input, select, textarea, label, span, strong
 }
 
 .licitacao-modal-delivery .licitacao-group-body {
-  min-height: min(340px, 45vh);
+  min-height: min(340px, calc(45 * var(--layout-vh)));
 }
 
 .licitacao-delivery-table {
@@ -3717,8 +3717,8 @@ table :is(th, td) :where(a, button, input, select, textarea, label, span, strong
 }
 
 .licitacao-modal-delivery .licitacao-list-scroll {
-  min-height: min(220px, 28vh);
-  max-height: min(40vh, 420px);
+  min-height: min(220px, calc(28 * var(--layout-vh)));
+  max-height: min(calc(40 * var(--layout-vh)), 420px);
 }
 
 .expenses-table {
@@ -3750,7 +3750,7 @@ table :is(th, td) :where(a, button, input, select, textarea, label, span, strong
 }
 
 .cost-placeholder {
-  min-height: calc(100vh - 150px);
+  min-height: calc(calc(100 * var(--layout-vh)) - 150px);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -3867,9 +3867,9 @@ table :is(th, td) :where(a, button, input, select, textarea, label, span, strong
 }
 
 [data-slot="dialog-content"].cost-detail-dialog {
-  width: calc(100vw - 32px);
+  width: calc(calc(100 * var(--layout-vw)) - 32px);
   max-width: none;
-  height: calc(100vh - 32px);
+  height: calc(calc(100 * var(--layout-vh)) - 32px);
   max-height: none;
   display: flex;
   flex-direction: column;
@@ -4126,9 +4126,9 @@ table :is(th, td) :where(a, button, input, select, textarea, label, span, strong
 /* ============================================ */
 
 [data-slot="dialog-content"].allocation-dialog {
-  width: min(1100px, calc(100vw - 44px));
+  width: min(1100px, calc(calc(100 * var(--layout-vw)) - 44px));
   max-width: none;
-  max-height: min(780px, calc(100vh - 44px));
+  max-height: min(780px, calc(calc(100 * var(--layout-vh)) - 44px));
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -4186,9 +4186,9 @@ table :is(th, td) :where(a, button, input, select, textarea, label, span, strong
 }
 
 [data-slot="dialog-content"].sap-confirm-dialog {
-  width: min(520px, calc(100vw - 48px));
+  width: min(520px, calc(calc(100 * var(--layout-vw)) - 48px));
   max-width: none;
-  max-height: calc(100vh - 64px);
+  max-height: calc(calc(100 * var(--layout-vh)) - 64px);
   padding: 16px;
   border: 1px solid #7f95ad;
   border-radius: 3px;
@@ -4251,7 +4251,7 @@ table :is(th, td) :where(a, button, input, select, textarea, label, span, strong
   gap: 8px;
   padding: 14px 0;
   min-width: 0;
-  max-height: min(420px, 52vh);
+  max-height: min(420px, calc(52 * var(--layout-vh)));
   overflow-x: hidden;
   overflow-y: auto;
   scrollbar-gutter: stable;
@@ -4293,7 +4293,7 @@ table :is(th, td) :where(a, button, input, select, textarea, label, span, strong
   overflow-wrap: anywhere;
   word-break: break-word;
   max-width: 100%;
-  max-height: min(280px, 38vh);
+  max-height: min(280px, calc(38 * var(--layout-vh)));
   padding-right: 4px;
   overflow-x: hidden;
   overflow-y: auto;
@@ -4570,7 +4570,7 @@ table :is(th, td) :where(a, button, input, select, textarea, label, span, strong
 
 @media (max-width: 1200px) {
   [data-slot="dialog-content"].allocation-dialog {
-    width: calc(100vw - 32px);
+    width: calc(calc(100 * var(--layout-vw)) - 32px);
     padding: 14px 16px;
   }
 
@@ -4615,9 +4615,9 @@ table :is(th, td) :where(a, button, input, select, textarea, label, span, strong
 
 @media (max-width: 768px) {
   [data-slot="dialog-content"].allocation-dialog {
-    width: calc(100vw - 20px);
+    width: calc(calc(100 * var(--layout-vw)) - 20px);
     padding: 10px 12px;
-    max-height: calc(100vh - 20px);
+    max-height: calc(calc(100 * var(--layout-vh)) - 20px);
   }
 
   .allocation-table-frame {
@@ -4673,7 +4673,7 @@ table :is(th, td) :where(a, button, input, select, textarea, label, span, strong
 @media (max-width: 480px) {
   [data-slot="dialog-content"].allocation-dialog {
     padding: 8px 6px;
-    width: calc(100vw - 12px);
+    width: calc(calc(100 * var(--layout-vw)) - 12px);
   }
 
   .allocation-table {
@@ -5255,9 +5255,9 @@ table :is(th, td) :where(a, button, input, select, textarea, label, span, strong
 }
 
 [data-slot="dialog-content"].expense-link-dialog {
-  width: calc(100vw - 96px);
+  width: calc(calc(100 * var(--layout-vw)) - 96px);
   max-width: none;
-  height: calc(100vh - 96px);
+  height: calc(calc(100 * var(--layout-vh)) - 96px);
   max-height: none;
   display: flex;
   flex-direction: column;
@@ -5271,9 +5271,9 @@ table :is(th, td) :where(a, button, input, select, textarea, label, span, strong
 }
 
 [data-slot="dialog-content"].manual-expense-dialog {
-  width: min(860px, calc(100vw - 64px));
+  width: min(860px, calc(calc(100 * var(--layout-vw)) - 64px));
   max-width: none;
-  max-height: calc(100vh - 96px);
+  max-height: calc(calc(100 * var(--layout-vh)) - 96px);
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -5389,7 +5389,7 @@ table :is(th, td) :where(a, button, input, select, textarea, label, span, strong
 }
 
 /* Rastreabilidade */
-.trace-page { min-height: 100vh; padding: 14px; background: #f4f7fa; color: #001b34; font-family: "Segoe UI", Arial, sans-serif; font-size: 12px; }
+.trace-page { min-height: calc(100 * var(--layout-vh)); padding: 14px; background: #f4f7fa; color: #001b34; font-family: "Segoe UI", Arial, sans-serif; font-size: 12px; }
 .trace-header { height: 82px; padding: 0 20px; border: 1px solid #94acc3; background: #dbe8f3; display: flex; align-items: center; justify-content: space-between; }
 .trace-header > div { display: flex; align-items: center; gap: 12px; }.trace-header h1 { margin: 0; font-size: 20px; font-weight: 800; }.trace-header p { margin: 2px 0 0; font-size: 11px; }
 .trace-header button,.trace-pagination button { display:flex;align-items:center;gap:6px;height:31px;padding:0 14px;border:1px solid #7897b4;background:#fff;font-weight:700; }
@@ -5399,10 +5399,10 @@ table :is(th, td) :where(a, button, input, select, textarea, label, span, strong
 .trace-filters input,.trace-filters select { display:block;width:100%;min-width:0;height:31px;border:1px solid #9cb3c8;background:white;padding:0 8px;font-size:12px; }
 .trace-search > div { position:relative;width:100%;min-width:0; }.trace-search svg { position:absolute;left:8px;top:8px; }.trace-search input { padding-left:29px; }.trace-refresh { width:38px;height:31px;padding:0;border:1px solid #7897b4;background:#fff;display:grid;place-items:center; }
 .trace-summary { margin-top:10px;padding:9px 12px;border:1px solid #9db4c9;border-bottom:0;background:#dbe8f3; }.trace-summary strong { font-size:16px;margin-right:5px; }.trace-summary span { float:right;color:#486177; }
-.trace-table-frame { height: calc(100vh - 255px); min-height:360px; overflow:auto; border:1px solid #9db4c9;background:#fff; }.trace-table { width:100%;border-collapse:collapse;table-layout:fixed; }.trace-table th { position:sticky;top:0;z-index:1;background:linear-gradient(#eef5fb,#d6e4f0);height:34px;text-align:left;border-right:1px solid #b5c7d7;padding:6px 8px; }.trace-table td { padding:7px 8px;border-right:1px solid #c5d3df;border-bottom:1px solid #d4dee7;vertical-align:top;white-space:normal;overflow-wrap:anywhere; }.trace-table tbody tr:nth-child(even){background:#eef4f8}.trace-table th:nth-child(1){width:145px}.trace-table th:nth-child(2){width:160px}.trace-table th:nth-child(3){width:140px}.trace-table th:nth-child(4){width:125px}.trace-table th:nth-child(5){width:135px}.trace-table th:nth-child(7){width:85px}.trace-table th:nth-child(8){width:65px}.trace-table small{display:block;color:#587087;margin-top:2px}.trace-empty{text-align:center!important;padding:40px!important}.trace-error{color:#9d1717}
+.trace-table-frame { height: calc(calc(100 * var(--layout-vh)) - 255px); min-height:360px; overflow:auto; border:1px solid #9db4c9;background:#fff; }.trace-table { width:100%;border-collapse:collapse;table-layout:fixed; }.trace-table th { position:sticky;top:0;z-index:1;background:linear-gradient(#eef5fb,#d6e4f0);height:34px;text-align:left;border-right:1px solid #b5c7d7;padding:6px 8px; }.trace-table td { padding:7px 8px;border-right:1px solid #c5d3df;border-bottom:1px solid #d4dee7;vertical-align:top;white-space:normal;overflow-wrap:anywhere; }.trace-table tbody tr:nth-child(even){background:#eef4f8}.trace-table th:nth-child(1){width:145px}.trace-table th:nth-child(2){width:160px}.trace-table th:nth-child(3){width:140px}.trace-table th:nth-child(4){width:125px}.trace-table th:nth-child(5){width:135px}.trace-table th:nth-child(7){width:85px}.trace-table th:nth-child(8){width:65px}.trace-table small{display:block;color:#587087;margin-top:2px}.trace-empty{text-align:center!important;padding:40px!important}.trace-error{color:#9d1717}
 .trace-status { display:inline-block;padding:3px 8px;border:1px solid;font-weight:700 }.trace-status.success{background:#e5f5e9;border-color:#58a46a;color:#17682b}.trace-status.error{background:#fdeaea;border-color:#d66;color:#9b1515}.trace-icon{width:28px;height:25px;border:1px solid #7897b4;background:#fff;display:grid;place-items:center}.trace-pagination{display:flex;justify-content:center;align-items:center;gap:12px;padding:9px}.trace-pagination button:disabled{opacity:.45}
-.trace-dialog { position:fixed!important;width:min(780px,90vw)!important;max-width:none!important;background:#f3f7fb!important;border:1px solid #7897b4!important;border-radius:0!important }
+.trace-dialog { position:fixed!important;width:min(780px,calc(90 * var(--layout-vw)))!important;max-width:none!important;background:#f3f7fb!important;border:1px solid #7897b4!important;border-radius:0!important }
 .trace-dialog > [data-slot="dialog-close"] { position:absolute!important;top:12px!important;right:12px!important;left:auto!important;width:30px!important;height:30px!important;margin:0!important;border:1px solid #7897b4!important;background:#fff!important;display:grid!important;place-items:center!important;opacity:1!important;z-index:2!important; }
 .trace-dialog > [data-slot="dialog-close"]:hover { background:#e7f0f8!important; }
 .trace-detail-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin:8px 0 14px}.trace-detail-grid div{padding:9px;border:1px solid #adc1d3;background:#e7f0f7}.trace-detail-grid span,.trace-detail label{display:block;font-size:10px;text-transform:uppercase;color:#526a80;font-weight:700}.trace-detail-grid strong{display:block;margin-top:3px}.trace-detail pre{max-height:260px;overflow:auto;padding:12px;border:1px solid #adc1d3;background:#fff;white-space:pre-wrap;overflow-wrap:anywhere;font:11px Consolas,monospace}.trace-error-box{color:#991b1b;background:#fff1f1!important}
-@media(max-width:900px){.trace-filters{grid-template-columns:1fr 1fr}.trace-refresh{justify-self:end}.trace-table-frame{height:calc(100vh - 340px)}}
+@media(max-width:900px){.trace-filters{grid-template-columns:1fr 1fr}.trace-refresh{justify-self:end}.trace-table-frame{height:calc(calc(100 * var(--layout-vh)) - 340px)}}
