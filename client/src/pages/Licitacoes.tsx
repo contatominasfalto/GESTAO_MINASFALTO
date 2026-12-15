@@ -1,4 +1,5 @@
 import { TableViewport } from "@/components/TableViewport";
+import { chooseDocumentFolder, createLocalDocumentFolder } from "@/lib/local-document-folder";
 import { trpc } from "@/lib/trpc";
 import LicitacaoItensEditor from "@/components/LicitacaoItensEditor";
 import { lerLicitacaoItens, licitacaoItensSchema, novoLicitacaoItem, valorTotalItem, type LicitacaoItem } from "@shared/licitacao-itens";
@@ -446,6 +447,7 @@ export default function Licitacoes() {
   const [documentosLicitacao, setDocumentosLicitacao] = useState<Licitacao | null>(null);
   const [documentosCaminho, setDocumentosCaminho] = useState("");
   const [novaPastaDocumentos, setNovaPastaDocumentos] = useState("");
+  const [preparandoPastaLocal, setPreparandoPastaLocal] = useState(false);
   const [documentoRenomeando, setDocumentoRenomeando] = useState<{ nomeAtual: string; novoNome: string } | null>(null);
   const [deleteDocumentoTarget, setDeleteDocumentoTarget] = useState<{ name: string; type: "folder" | "file" } | null>(null);
   const documentosFileInput = useRef<HTMLInputElement | null>(null);
@@ -897,19 +899,32 @@ export default function Licitacoes() {
     else createLicitacao.mutate(payload);
   };
 
-  const sugerirPastaDocumentos = async () => {
-    if (!licitacaoForm.data || !licitacaoForm.cidade) {
-      toast.error("Informe a data e a cidade antes de gerar o caminho da pasta.");
+  const prepararPastaLocal = async (caminhoExistente?: string) => {
+    const { data, cidade } = licitacaoForm;
+    if (!caminhoExistente && (!data || !cidade)) {
+      toast.error("Informe a data e a cidade antes de criar a pasta.");
       return;
     }
+    setPreparandoPastaLocal(true);
     try {
-      const result = await utils.licitacoes.documentos.sugerirCaminho.fetch({
-        data: licitacaoForm.data,
-        cidade: licitacaoForm.cidade,
-      });
-      setLicitacaoForm((current: any) => ({ ...current, pastaDocumentos: result.pastaDocumentos }));
+      // The picker must be opened during the click, before requesting the server path.
+      const local = await chooseDocumentFolder();
+      if (local === null) return;
+      const caminho = caminhoExistente ?? (await utils.licitacoes.documentos.sugerirCaminho.fetch({ data, cidade })).pastaDocumentos;
+      if (!caminho) throw new Error("Confira a data e a cidade da licitação.");
+      if (!caminhoExistente) {
+        setLicitacaoForm((current: any) => current.data === data && current.cidade === cidade
+          ? { ...current, pastaDocumentos: caminho }
+          : current);
+      }
+      const result = await createLocalDocumentFolder(caminho, local);
+      toast.success(result.created
+        ? `Pasta ${result.name} disponível no local escolhido.`
+        : "ZIP preparado. Extraia a pasta no local desejado.");
     } catch (error) {
-      toast.error(`Não foi possível gerar o caminho: ${error instanceof Error ? error.message : "falha desconhecida"}`);
+      toast.error(`Não foi possível preparar a pasta: ${error instanceof Error ? error.message : "falha desconhecida"}`);
+    } finally {
+      setPreparandoPastaLocal(false);
     }
   };
 
@@ -1495,9 +1510,9 @@ export default function Licitacoes() {
                   maxLength={1024}
                   placeholder="\\SERVIDOR\Dados\Minasfalto_Licitacoes\ano\data_cidade"
                 />
-                {canManageDocuments && <button type="button" className="desktop-action" onClick={sugerirPastaDocumentos}><FolderOpen size={14} /> Gerar caminho</button>}
+                {canManageDocuments && <button type="button" className="desktop-action" disabled={preparandoPastaLocal} onClick={() => void prepararPastaLocal(licitacaoForm.pastaDocumentos?.trim() || undefined)}><FolderOpen size={14} /> Criar pasta no PC</button>}
               </span>
-              <small>{canManageDocuments ? "A pasta será criada ou validada no servidor quando a licitação for salva." : "Pasta disponível somente para consulta."}</small>
+              <small>{canManageDocuments ? "Escolha onde criar a pasta no PC. Ao salvar, o sistema também vincula a pasta de documentos da licitação." : "Pasta disponível somente para consulta."}</small>
             </label>}
             <label className="licitacao-field licitacao-observacoes-field">
               <span>Observações gerais</span>
@@ -1522,6 +1537,7 @@ export default function Licitacoes() {
             <div className="licitacao-documentos-path">
               <input readOnly value={documentos.data?.path || documentosLicitacao.pastaDocumentos || ""} />
               <button className="desktop-action" onClick={() => copiarCaminhoDocumentos(documentos.data?.path || documentosLicitacao.pastaDocumentos)}><Copy size={14} /> Copiar caminho</button>
+              {canManageDocuments && <button type="button" className="desktop-action" disabled={preparandoPastaLocal} onClick={() => void prepararPastaLocal(documentosLicitacao.pastaDocumentos)}><FolderOpen size={14} /> Criar pasta no PC</button>}
             </div>
             <div className="licitacao-documentos-toolbar">
               <button type="button" className="desktop-action" disabled={!documentos.data?.parentPath} onClick={() => setDocumentosCaminho(documentos.data?.parentPath || "")}><ArrowUp size={14} /> Voltar uma pasta</button>

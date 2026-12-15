@@ -199,4 +199,14 @@
 
   .users-dialog-footer > span { flex: 1 0 100%; }
   .licitacao-ata-tabs button { flex: 1 1 130px; min-width: 0; }
+
+  :is(.licitacao-documentos-path, .licitacao-documentos-controls, .licitacao-documentos-toolbar) {
+    flex-wrap: wrap;
+  }
+
+  :is(.licitacao-documentos-path, .licitacao-documentos-controls) > input,
+  .licitacao-documentos-new-folder {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
 }
