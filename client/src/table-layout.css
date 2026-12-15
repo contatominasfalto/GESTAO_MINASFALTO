@@ -108,7 +108,6 @@ body {
 
 .desktop-titlebar,
 .stock-commercial-header,
-.compras-page > header,
 .food-header,
 .trace-header {
   height: auto;
@@ -150,8 +149,7 @@ body {
 }
 
 .commercial-dashboard-shell,
-.stock-page,
-.compras-page {
+.stock-page {
   box-sizing: border-box;
 }
 
@@ -194,8 +192,7 @@ body {
 }
 
 .cost-tabs,
-.food-tabs,
-.compras-page > nav {
+.food-tabs {
   display: flex;
   flex-wrap: wrap;
 }
@@ -207,7 +204,6 @@ body {
 
 .users-table { min-width: 850px; }
 .trace-table { min-width: 1030px; }
-.compras-table table { min-width: 760px; }
 .food-history-groups { min-width: 650px; }
 .history-detail-table { min-width: 580px; }
 .history-table { min-width: 520px; }
@@ -225,10 +221,8 @@ body {
   .licitacao-page .desktop-toolbar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .licitacao-page .desktop-toolbar .desktop-search { grid-column: 1 / -1; width: 100%; }
   .licitacao-page .desktop-tabs, .licitacao-page .licitacao-tabs, .licitacao-grid-footer,
-  .cost-pagination, .compras-toolbar { flex-wrap: wrap; }
+  .cost-pagination { flex-wrap: wrap; }
   .licitacao-page .desktop-tabs button, .licitacao-page .licitacao-tabs button { min-width: 0; flex: 1 1 120px; }
-  .compras-global-search { flex: 1 1 100%; width: auto; margin-left: 0; }
-  .compras-global-search input { min-width: 0; }
   .desktop-search { min-width: 0; }
   .trace-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .trace-search { grid-column: 1 / -1; }

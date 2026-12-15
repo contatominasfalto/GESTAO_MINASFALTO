@@ -6,7 +6,7 @@ const MODULE_LABELS: Record<string, string> = {
   pedidos: "Comercial", contatos: "Comercial", historico: "Comercial", atividadesComerciais: "Comercial",
   estoque: "Estoque", pedidosObras: "Custo Obras", despesasTabelaGeral: "Custo Obras",
   licitacoes: "Licitações", alimentacao: "Alimentação", userManagement: "Controle de Usuários",
-  crti: "Integração CRTI", auth: "Autenticação", compras: "Controle de Cotação",
+  crti: "Integração CRTI", auth: "Autenticação",
 };
 
 const SECRET_KEYS = /password|senha|secret|token|authorization|cookie/i;

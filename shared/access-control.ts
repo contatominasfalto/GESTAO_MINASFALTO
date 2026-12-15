@@ -93,21 +93,6 @@ export const ACCESS_CATALOG: AccessResource[] = [
     ],
   },
   {
-    key: "compras",
-    label: "Controle de Cotação",
-    route: "/compras",
-    actions: [
-      ...crud,
-      { key: "export", label: "Exportar relatórios", write: false },
-      { key: "import", label: "Importar planilhas", write: true },
-      {
-        key: "manage",
-        label: "Gerenciar fornecedores e materiais",
-        write: true,
-      },
-    ],
-  },
-  {
     key: "usuarios",
     label: "Controle de Usuários",
     route: "/controle-usuarios",
@@ -211,11 +196,9 @@ export function permissionTargetForProcedure(
               ? "alimentacao"
               : root === "estoque"
                 ? "estoque"
-                : root === "compras"
-                  ? "compras"
-                  : root === "userManagement"
-                    ? "usuarios"
-                    : "inicio";
+                : root === "userManagement"
+                  ? "usuarios"
+                  : "inicio";
 
   if (path.startsWith("licitacoes.documentos."))
     return { resource: "licitacoes", action: "documents" as PermissionAction };

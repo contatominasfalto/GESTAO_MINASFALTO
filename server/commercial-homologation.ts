@@ -79,8 +79,9 @@ function safeAccount(user: User, permissionCount = 0) {
 export async function listHomologationAccounts() {
   const { rows } = await getPool().query<{ dados: User; total: string }>(
     `SELECT u.dados, (SELECT count(*) FROM crti_homologacao.comercial_permissoes_usuarios p
-       WHERE p.usuario_id = u.id) AS total
-     FROM crti_homologacao.comercial_usuarios u ORDER BY lower(u.dados ->> 'name'), u.username`
+       WHERE p.usuario_id = u.id AND p.recurso = ANY($1::text[])) AS total
+     FROM crti_homologacao.comercial_usuarios u ORDER BY lower(u.dados ->> 'name'), u.username`,
+    [ACCESS_CATALOG.map(resource => resource.key)],
   );
   return rows.map(row => safeAccount(row.dados, Number(row.total)));
 }

@@ -29,12 +29,7 @@
     "db:push": "drizzle-kit generate && drizzle-kit migrate",
     "alimentacao:migrate": "node scripts/migrate-alimentacao.mjs",
     "alimentacao:schema": "node scripts/create-alimentacao-schema.mjs",
-    "usuarios:schema": "node scripts/create-user-access-schema.mjs",
-    "compras:schema": "node scripts/create-compras-schema.mjs",
-    "compras:migrate": "node scripts/migrate-compras-planilha.mjs",
-    "compras:reload-materials": "node scripts/reload-compras-materiais.mjs",
-    "compras:reload-suppliers": "node scripts/reload-compras-fornecedores.mjs",
-    "compras:setup": "npm run compras:schema -- --apply && npm run compras:migrate -- --apply"
+    "usuarios:schema": "node scripts/create-user-access-schema.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.693.0",
@@ -79,7 +74,6 @@
     "dotenv": "^17.2.2",
     "drizzle-orm": "^0.44.5",
     "embla-carousel-react": "^8.6.0",
-    "exceljs": "^4.4.0",
     "express": "^4.21.2",
     "fast-xml-parser": "^5.2.5",
     "framer-motion": "^12.23.22",

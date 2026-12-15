@@ -21,14 +21,14 @@ Os testes na máquina de desenvolvimento são pré-validação. A validação de
 
 ## Descrição e público-alvo
 
-Aplicação web interna da Minasfalto para equipes comercial, compras, estoque, obras, licitações, alimentação, gestão e diretoria. Centraliza pedidos, contatos, movimentações, custos/receitas, cotações, documentos e auditoria, com permissões por usuário/perfil e leitura do ERP CRTI.
+Aplicação web interna da Minasfalto para equipes comercial, estoque, obras, licitações, alimentação, gestão e diretoria. Centraliza pedidos, contatos, movimentações, custos/receitas, documentos e auditoria, com permissões por usuário/perfil e leitura do ERP CRTI.
 
 ## Stack e arquitetura
 
 - Frontend: React 19, TypeScript, Vite 7, Wouter, TanStack Query, tRPC React, Radix UI e Tailwind CSS 4.
 - Backend: Node.js, Express 4, tRPC 11 e Zod.
 - Dados: Drizzle ORM/MySQL; PostgreSQL (`pg`) somente para leitura/sincronização CRTI.
-- Relatórios/arquivos: ExcelJS, PDFs no servidor e AWS SDK S3 quando configurado.
+- Relatórios/arquivos: PDFs no servidor e AWS SDK S3 quando configurado.
 - Qualidade: Vitest e TypeScript 5.9.
 
 O navegador carrega a SPA, autentica por cookie e chama `/api/trpc`. O middleware valida identidade e permissão e audita mutations. Os routers usam módulos de domínio/`server/db.ts`, persistem no MySQL e, na sincronização, leem o PostgreSQL CRTI. Vite serve o desenvolvimento; no servidor local de produção, Express entrega `dist/public`.
@@ -43,7 +43,6 @@ O navegador carrega a SPA, autentica por cookie e chama `/api/trpc`. O middlewar
 | Custo Obras | `/custo-obras` | `pedidosObras`, `despesasTabelaGeral` |
 | Licitações | `/licitacoes` | `licitacoes` |
 | Alimentação | `/alimentacao` | `alimentacao` |
-| Compras | `/compras` | `compras` |
 | Usuários | `/controle-usuarios` | `userManagement` |
 | Rastreabilidade | `/rastreabilidade` | `rastreabilidade` |
 
@@ -59,7 +58,7 @@ Há ainda `/login`, `/404` e fallback. O endpoint HTTP é `/api/trpc`, também s
 - `docs`: guias especializados vigentes.
 - `estoque`: frontend isolado/legado, preservado como possível implantação independente.
 
-Dependências centrais: React/Vite, Express/tRPC, Drizzle/MySQL2/pg, Zod, TanStack Query, Radix, ExcelJS e AWS SDK S3. Versões exatas ficam em `package.json` e lockfiles.
+Dependências centrais: React/Vite, Express/tRPC, Drizzle/MySQL2/pg, Zod, TanStack Query, Radix e AWS SDK S3. Versões exatas ficam em `package.json` e lockfiles.
 
 ## Fluxo
 
@@ -74,7 +73,7 @@ Dependências centrais: React/Vite, Express/tRPC, Drizzle/MySQL2/pg, Zod, TanSta
 
 Licitações permitem de 1 a 5 itens em `licitacoes.itensJson`, mantendo os campos agregados para listagem e relatórios. A migração é aditiva e não converte cadastros antigos. O guia [Licitações por item: publicação e rollback](docs/LICITACOES_ITENS_PUBLICACAO.md) detalha os cálculos, a preservação dos registros históricos e o procedimento no servidor local.
 
-O schema declara 30 tabelas MySQL, agrupadas em acesso/auditoria (`users`, permissões e logs), comercial (pedidos, atividades, contatos, histórico e sincronização), obras (financeiro, despesas, receitas, custos e alocações), licitações (cadastros, processos, atas, adesões e vínculos CRTI), estoque e alimentação. Compras é criada pela migração `0026_controle_compras.sql` e scripts próprios.
+O schema declara 30 tabelas MySQL, agrupadas em acesso/auditoria (`users`, permissões e logs), comercial (pedidos, atividades, contatos, histórico e sincronização), obras (financeiro, despesas, receitas, custos e alocações), licitações (cadastros, processos, atas, adesões e vínculos CRTI), estoque e alimentação.
 
 Migrações ficam em `drizzle/`. Faça backup, valide em homologação e não altere migração já aplicada sem estratégia explícita.
 
@@ -104,4 +103,4 @@ Inventário inicial em 27/08/2026, excluindo `.git`, `node_modules` e `dist`: 25
 
 ## Governança documental
 
-Este arquivo define o estado atual. `README.md` é a entrada operacional; `AGENTS.md` vincula futuras sessões Codex às regras de produção local; os demais `.md` detalham instalação, implantação, CRTI, usuários, compras e alimentação. Em conflito, atualize esta fonte e o guia especializado na mesma mudança.
+Este arquivo define o estado atual. `README.md` é a entrada operacional; `AGENTS.md` vincula futuras sessões Codex às regras de produção local; os demais `.md` detalham instalação, implantação, CRTI, usuários e alimentação. Em conflito, atualize esta fonte e o guia especializado na mesma mudança.

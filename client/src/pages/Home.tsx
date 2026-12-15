@@ -13,7 +13,6 @@ import {
   Utensils,
   UserCog,
   ShieldCheck,
-  ShoppingCart,
 } from "lucide-react";
 import { useState } from "react";
 import CommercialUpdate from "@/components/CommercialUpdate";
@@ -132,12 +131,6 @@ export default function Home({ view = "welcome" }: { view?: HomeView }) {
             <button type="button" className="home-menu-trigger" onClick={() => navigate("/alimentacao")} title="Controle de Alimentação">
               <Utensils size={22} />
               {!collapsed && <span>Alimentação</span>}
-            </button>
-          )}
-          {permissions.can("compras") && (
-            <button type="button" className="home-menu-trigger" onClick={() => navigate("/compras")} title="Controle de Cotação">
-              <ShoppingCart size={22} />
-              {!collapsed && <span>Controle de Cotação</span>}
             </button>
           )}
           {permissions.can("usuarios", "access") && (

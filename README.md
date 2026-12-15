@@ -1,6 +1,6 @@
 # Sistema Integrado Minasfalto
 
-Plataforma interna para rotinas comerciais, estoque, custos de obras, licitações, alimentação, compras, usuários e rastreabilidade. A descrição técnica vigente está em [PROJECT_OVERVIEW.md](PROJECT_OVERVIEW.md).
+Plataforma interna para rotinas comerciais, estoque, custos de obras, licitações, alimentação, usuários e rastreabilidade. A descrição técnica vigente está em [PROJECT_OVERVIEW.md](PROJECT_OVERVIEW.md).
 
 ## Requisitos e instalação
 

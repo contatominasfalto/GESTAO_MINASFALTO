@@ -30,10 +30,8 @@ import {
 } from "./commercial-homologation";
 import * as csvImport from "./csv-import";
 import * as alimentacao from "./alimentacao";
-import * as compras from "./compras";
 import { TIPOS_REFEICAO } from "./alimentacao-rules";
 import { buildAlimentacaoPdf } from "./alimentacao-pdf";
-import { buildComprasEspelhoPdf } from "./compras-pdf";
 import { buildLicitacaoPdf } from "./licitacao-pdf";
 import { TRPCError } from "@trpc/server";
 import { ONE_YEAR_MS } from "@shared/const";
@@ -459,43 +457,6 @@ const licitacaoPedidoCrtiSchema = z.object({
   valorTotal: z.coerce.number().nonnegative().optional(),
   observacoes: z.string().max(5000).optional(),
 });
-const compraOfertaSchema = z.object({
-  fornecedorId: z.number().int().positive(),
-  valorUnitario: z.number().nonnegative(),
-  incluidoCalculo: z.boolean().default(true),
-  prazoEntrega: z.string().max(120).optional(),
-  condicaoPagamento: z.string().max(180).optional(),
-  selecionada: z.boolean(),
-});
-const compraItemSchema = z.object({
-  materialId: z.number().int().positive().nullable().optional(),
-  descricao: z.string().trim().min(2).max(300),
-  quantidade: z.number().positive(),
-  unidade: z.string().max(30).optional(),
-  ofertas: z.array(compraOfertaSchema).max(30),
-});
-const compraOrcamentoSchema = z.object({
-  id: z.number().int().positive().optional(),
-  numero: z.string().trim().max(40).optional(),
-  titulo: z.string().trim().min(2).max(220),
-  objetoCotacaoId: z.number().int().positive(),
-  veiculoEquipamentoId: z.number().int().positive().nullable().optional(),
-  dataOrcamento: dataIsoSchema,
-  status: z.enum([
-    "EM_COTACAO",
-    "AGUARDANDO_DEFINICAO",
-    "COMPRADO",
-    "CANCELADO",
-  ]),
-  observacoes: z.string().max(10000).optional(),
-  prazoEntregaPadrao: z.string().max(120).optional(),
-  fornecedorEscolhidoId: z.number().int().positive().nullable().optional(),
-  valorCotado: z.number().nonnegative(),
-  valorNegociado: z.number().nonnegative(),
-  valorPago: z.number().nonnegative(),
-  itens: z.array(compraItemSchema).min(1).max(200),
-});
-
 const licitacaoPedidoManualSchema = z.object({
   licitacaoId: z.number().int().positive(),
   pedidoCrti: z.string().trim().min(1).max(50),
@@ -1530,130 +1491,6 @@ export const appRouter = router({
           db.deleteLicitacaoPedidoCrti(input.id, input.licitacaoId)
         ),
     }),
-  }),
-
-  compras: router({
-    painel: protectedProcedure.query(() => compras.painel()),
-    obterOrcamento: protectedProcedure
-      .input(z.object({ id: z.number().int().positive() }))
-      .query(({ input }) => compras.obterOrcamento(input.id)),
-    exportarEspelhoPdf: protectedProcedure
-      .input(z.object({ id: z.number().int().positive() }))
-      .mutation(async ({ input }) => {
-        const pdf = await buildComprasEspelhoPdf(input.id);
-        return {
-          filename: pdf.filename,
-          base64: pdf.buffer.toString("base64"),
-        };
-      }),
-    criarOrcamento: protectedProcedure
-      .input(compraOrcamentoSchema.omit({ id: true }))
-      .mutation(({ input, ctx }) =>
-        compras.criarOrcamento(input, ctx.user.name || "Sistema")
-      ),
-    atualizarOrcamento: protectedProcedure
-      .input(compraOrcamentoSchema.required({ id: true }))
-      .mutation(({ input, ctx }) =>
-        compras.atualizarOrcamento(input, ctx.user.name || "Sistema")
-      ),
-    excluirOrcamento: protectedProcedure
-      .input(
-        z.object({
-          id: z.number().int().positive(),
-          motivo: z.string().trim().min(3).max(500),
-        })
-      )
-      .mutation(({ input }) => compras.excluirOrcamento(input.id)),
-    criarFornecedor: protectedProcedure
-      .input(
-        z.object({
-          nome: z.string().trim().min(2).max(180),
-          documento: z.string().max(30).optional(),
-          telefone: z.string().max(80).optional(),
-          email: z.string().email().or(z.literal("")).optional(),
-          endereco: z.string().max(500).optional(),
-          ativo: z.boolean(),
-          tipoFornecedor: z.enum(["NOTA", "ITEM", "AMBOS"]).optional(),
-        })
-      )
-      .mutation(({ input }) => compras.criarFornecedor(input)),
-    atualizarFornecedor: protectedProcedure
-      .input(
-        z.object({
-          id: z.number().int().positive(),
-          nome: z.string().trim().min(2).max(180),
-          documento: z.string().max(30).optional(),
-          telefone: z.string().max(80).optional(),
-          email: z.string().email().or(z.literal("")).optional(),
-          endereco: z.string().max(500).optional(),
-          ativo: z.boolean(),
-        })
-      )
-      .mutation(({ input }) => compras.atualizarFornecedor(input)),
-    atualizarClassificacaoFornecedor: protectedProcedure
-      .input(
-        z.object({
-          id: z.number().int().positive(),
-          tipoFornecedor: z.enum(["NOTA", "ITEM", "AMBOS"]),
-        })
-      )
-      .mutation(({ input }) =>
-        compras.classificarFornecedor(input.id, input.tipoFornecedor)
-      ),
-    transferirCadastro: protectedProcedure
-      .input(z.object({
-        id: z.number().int().positive(),
-        origem: z.enum(["FORNECEDOR_NOTA", "FORNECEDOR_ITEM", "MATERIAL"]),
-        destino: z.enum(["FORNECEDOR_NOTA", "FORNECEDOR_ITEM", "MATERIAL"]),
-      }))
-      .mutation(({ input }) =>
-        compras.transferirCadastro(input.id, input.origem, input.destino)
-      ),
-    criarMaterial: protectedProcedure
-      .input(
-        z.object({
-          descricao: z.string().trim().min(2).max(300),
-          categoria: z.string().max(120).optional(),
-          unidade: z.string().max(30).optional(),
-          ativo: z.boolean(),
-        })
-      )
-      .mutation(({ input }) => compras.criarMaterial(input)),
-    atualizarMaterial: protectedProcedure
-      .input(
-        z.object({
-          id: z.number().int().positive(),
-          descricao: z.string().trim().min(2).max(300),
-          categoria: z.string().max(120).optional(),
-          unidade: z.string().max(30).optional(),
-          ativo: z.boolean(),
-        })
-      )
-      .mutation(({ input }) => compras.atualizarMaterial(input)),
-    salvarCadastroAuxiliar: protectedProcedure
-      .input(z.object({
-        tipo: z.enum(["objeto", "veiculo"]),
-        id: z.number().int().positive().optional(),
-        nome: z.string().trim().min(2).max(220),
-        ativo: z.boolean(),
-      }))
-      .mutation(({ input }) => compras.salvarCadastroAuxiliar(input.tipo, input)),
-    excluirCadastroAuxiliar: protectedProcedure
-      .input(z.object({
-        tipo: z.enum(["objeto", "veiculo"]),
-        id: z.number().int().positive(),
-        motivo: z.string().trim().min(3).max(500),
-      }))
-      .mutation(({ input }) => compras.excluirCadastroAuxiliar(input.tipo, input.id)),
-    excluirCadastro: protectedProcedure
-      .input(
-        z.object({
-          tipo: z.enum(["fornecedor", "material"]),
-          id: z.number().int().positive(),
-          motivo: z.string().trim().min(3).max(500),
-        })
-      )
-      .mutation(({ input }) => compras.excluirCadastro(input.tipo, input.id)),
   }),
 
   alimentacao: router({

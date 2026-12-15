@@ -1,4 +1,4 @@
-import { and, asc, eq, or } from "drizzle-orm";
+import { and, asc, eq, inArray, or } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { permissionAuditLog, profilePermissions, userPermissions, users, type User } from "../drizzle/schema";
 import { getDb } from "./db";
@@ -52,7 +52,10 @@ export async function listManagedUsers() {
   return Promise.all(rows.map(async (user: User) => ({
     ...publicUser(user),
     ...passwordState(user),
-    permissionCount: Number((await db.select().from(userPermissions).where(eq(userPermissions.userId, user.id))).length),
+    permissionCount: (await db.select().from(userPermissions).where(and(
+      eq(userPermissions.userId, user.id),
+      inArray(userPermissions.resourceKey, ACCESS_CATALOG.map(resource => resource.key)),
+    ))).length,
     protected: isMasterIdentity(user),
   })));
 }
