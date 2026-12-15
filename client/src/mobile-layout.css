@@ -139,4 +139,59 @@
   .desktop-dialog .desktop-form-actions { flex-wrap: wrap; }
   .desktop-dialog .desktop-form-actions > button { flex: 1 1 105px; }
   .desktop-activities-button.desktop-activities-button { width: auto; padding-inline: 8px; font-size: 12px; }
+
+  .cost-detail-dialog [data-slot="dialog-header"] {
+    grid-template-columns: 44px minmax(0, 1fr);
+    gap: 10px;
+    padding: 12px 66px 12px 12px;
+  }
+
+  .cost-detail-logo { width: 44px; height: 36px; }
+  .cost-detail-heading { text-align: start; overflow-wrap: anywhere; }
+
+  .cost-detail-dialog .cost-detail-workspace {
+    flex: 1 0 auto;
+    min-width: 0;
+  }
+
+  .cost-result-tabs { align-items: stretch; }
+  .cost-result-tabs button {
+    flex: 1 1 0;
+    min-width: 0;
+    height: auto;
+    padding: 6px;
+  }
+
+  .cost-modal-summary {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px 12px;
+    padding: 10px;
+    overflow-wrap: anywhere;
+  }
+
+  .cost-modal-summary span b { display: block; }
+  .cost-modal-summary > strong {
+    grid-column: 1 / -1;
+    padding-top: 8px;
+    border-top: 1px solid var(--sap-line);
+  }
+
+  :is(.cost-chronological-month-balance, .commercial-update-stop, .manual-expense-actions,
+      .sap-confirm-actions, .users-dialog-footer, .stock-dialog form > .border-t,
+      .licitacao-modal-actions, .licitacao-ata-tabs) {
+    flex-wrap: wrap;
+  }
+
+  :is(.manual-expense-actions, .sap-confirm-actions, .users-dialog-footer,
+      .stock-dialog form > .border-t, .licitacao-modal-actions) > button {
+    flex: 1 1 120px;
+    min-width: 0;
+    height: auto;
+    min-height: 44px;
+    white-space: normal;
+  }
+
+  .users-dialog-footer > span { flex: 1 0 100%; }
+  .licitacao-ata-tabs button { flex: 1 1 130px; min-width: 0; }
 }
