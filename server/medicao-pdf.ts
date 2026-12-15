@@ -23,6 +23,19 @@ export type PdfPage = {
 export const PDF_PAGE_WIDTH = 595.28;
 const PAGE_WIDTH = PDF_PAGE_WIDTH;
 export const PDF_PAGE_HEIGHT = 841.89;
+export const PDF_SIGNATURE_GAP = 5 * 72 / 2.54;
+export const PDF_SIGNATURE_LABEL_OFFSET = 15;
+
+export function paginatePdfRows<T>(rows: T[], pageSize: number, signedPageSize: number) {
+  if (!rows.length) return [[]];
+  const pages: T[][] = [];
+  for (let start = 0; start < rows.length; start += pageSize) {
+    pages.push(rows.slice(start, start + pageSize));
+  }
+  const last = pages[pages.length - 1];
+  if (last.length > signedPageSize) pages.push(last.splice(signedPageSize));
+  return pages;
+}
 const PAGE_HEIGHT = PDF_PAGE_HEIGHT;
 const TIMBRADO_MARGIN = 18;
 const TIMBRADO_VERTICAL_OFFSET = -12;
@@ -174,7 +187,7 @@ export function drawPhysicalSignatureBlock(
 ) {
   const centerX = pageWidth / 2;
   return `0 0 0 RG ${centerX - 122} ${lineY} m ${centerX + 122} ${lineY} l S\n` +
-    drawCenteredText("MINASFALTO INDUSTRIA E COMERCIO LTDA", lineY - 15, 8, false, "0 0 0", centerX);
+    drawCenteredText("MINASFALTO INDUSTRIA E COMERCIO LTDA", lineY - PDF_SIGNATURE_LABEL_OFFSET, 8, false, "0 0 0", centerX);
 }
 
 export function drawRotatedText(
@@ -263,7 +276,8 @@ async function buildMedicaoPdf(pedidoObraIdOrPedidoNum: number) {
     content += drawText(value, x + 6, y + 8, 8, true, "0 0.10 0.20");
   };
   const section = (title: string, headers: string[], rows: unknown[][], last = false) => {
-    if (y < CONTENT_BOTTOM_Y + 70) newPage();
+    const signatureReserve = PDF_SIGNATURE_GAP + PDF_SIGNATURE_LABEL_OFFSET + 8;
+    if (y < CONTENT_BOTTOM_Y + Math.max(70, last && rows.length <= 1 ? 32 + signatureReserve : 0)) newPage();
     const widths = headers.map(() => 495 / headers.length);
     const drawHeader = () => {
       content += drawRect(50, y, 495, 18, "0.86 0.90 0.94");
@@ -277,7 +291,7 @@ async function buildMedicaoPdf(pedidoObraIdOrPedidoNum: number) {
     drawHeader();
     const tableRows = rows.length ? rows : [[`Nenhum registro em ${title.toLowerCase()}`]];
     tableRows.forEach((row, rowIndex) => {
-      const reserve = last && rowIndex === tableRows.length - 1 ? 40 : 0;
+      const reserve = last && rowIndex === tableRows.length - 1 ? signatureReserve : 0;
       if (y < CONTENT_BOTTOM_Y + reserve) {
         newPage();
         drawHeader();
@@ -333,7 +347,7 @@ async function buildMedicaoPdf(pedidoObraIdOrPedidoNum: number) {
     item.situacao,
     item.complemento,
   ]), true);
-  content += drawPhysicalSignatureBlock(y + 8);
+  content += drawPhysicalSignatureBlock(y + 24 - PDF_SIGNATURE_GAP);
   pages.push(content);
 
   return {
@@ -403,7 +417,8 @@ async function buildCronologicoPdf(pedidoObraIdOrPedidoNum: number, referenciaMe
     content += drawText(value, x + 6, y + 8, 8, true, "0 0.10 0.20");
   };
   const section = (title: string, headers: string[], rows: unknown[][], last = false) => {
-    if (y < CONTENT_BOTTOM_Y + 70) newPage();
+    const signatureReserve = PDF_SIGNATURE_GAP + PDF_SIGNATURE_LABEL_OFFSET + 8;
+    if (y < CONTENT_BOTTOM_Y + Math.max(70, last && rows.length <= 1 ? 32 + signatureReserve : 0)) newPage();
     const widths = headers.map(() => 495 / headers.length);
     const drawHeader = () => {
       content += drawRect(50, y, 495, 18, "0.86 0.90 0.94");
@@ -417,7 +432,7 @@ async function buildCronologicoPdf(pedidoObraIdOrPedidoNum: number, referenciaMe
     drawHeader();
     const tableRows = rows.length ? rows : [[`Nenhum registro em ${title.toLowerCase()}`]];
     tableRows.forEach((row, rowIndex) => {
-      const reserve = last && rowIndex === tableRows.length - 1 ? 40 : 0;
+      const reserve = last && rowIndex === tableRows.length - 1 ? signatureReserve : 0;
       if (y < CONTENT_BOTTOM_Y + reserve) {
         newPage();
         drawHeader();
@@ -473,7 +488,7 @@ async function buildCronologicoPdf(pedidoObraIdOrPedidoNum: number, referenciaMe
     item.situacao,
     item.complemento,
   ]), true);
-  content += drawPhysicalSignatureBlock(y + 8);
+  content += drawPhysicalSignatureBlock(y + 24 - PDF_SIGNATURE_GAP);
   pages.push(content);
 
   return {

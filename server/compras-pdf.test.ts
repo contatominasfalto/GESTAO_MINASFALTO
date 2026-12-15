@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { PDF_PAGE_HEIGHT, PDF_PAGE_WIDTH } from "./medicao-pdf";
+import { PDF_PAGE_HEIGHT, PDF_PAGE_WIDTH, PDF_SIGNATURE_GAP, PDF_SIGNATURE_LABEL_OFFSET } from "./medicao-pdf";
 
 const { obterOrcamento } = vi.hoisted(() => ({ obterOrcamento: vi.fn() }));
 vi.mock("./compras", () => ({ obterOrcamento }));
@@ -81,7 +81,10 @@ describe("Espelho PDF da cotação", () => {
       const signature = pdf.lastIndexOf("(MINASFALTO INDUSTRIA E COMERCIO LTDA)");
       const lastPage = pdf.slice(pdf.lastIndexOf("endstream", signature), pdf.indexOf("endstream", signature));
       expect(lastPage).toContain(`(FORNECEDOR ${count})`);
-      expect(lastPage).toMatch(/\s(?:9[5-9]|[1-9]\d{2})(?:\.\d+)? Td \(MINASFALTO INDUSTRIA E COMERCIO LTDA\)/);
+      const labelY = Number(lastPage.match(/([\d.]+) Td \(MINASFALTO INDUSTRIA E COMERCIO LTDA\)/)?.[1]);
+      const proposalY = Number(lastPage.match(new RegExp(`([\\d.]+) Td \\(FORNECEDOR ${count}\\)`))?.[1]);
+      expect(labelY).toBeGreaterThan(95);
+      expect(proposalY - (labelY + PDF_SIGNATURE_LABEL_OFFSET)).toBeGreaterThanOrEqual(PDF_SIGNATURE_GAP);
       expect(lastPage).toContain("82 Td (EMITIDO EM");
     }
   });

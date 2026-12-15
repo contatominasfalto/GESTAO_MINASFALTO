@@ -5,6 +5,7 @@ import {
   dateTimeBR,
   drawCenteredText,
   drawPhysicalSignatureBlock,
+  PDF_SIGNATURE_GAP,
   drawPageBackground,
   drawRect,
   drawText,
@@ -120,8 +121,9 @@ export async function buildComprasEspelhoPdf(orcamentoId: number) {
     const rows = itemOffers.length ? itemOffers : [null];
     let rowOffset = 0;
     let segment = 0;
+    const bottomLimit = 135 + (itemIndex === itens.length - 1 && !orcamento.observacoes ? PDF_SIGNATURE_GAP : 0);
     while (rowOffset < rows.length) {
-      if (y - 78 < 135) {
+      if (y - 78 < bottomLimit) {
         newPage(true);
         content += drawText(
           "ITENS E MARCAS DO PRODUTO - CONTINUAÇÃO",
@@ -133,7 +135,7 @@ export async function buildComprasEspelhoPdf(orcamentoId: number) {
         );
         y -= 22;
       }
-      const maxRows = Math.max(1, Math.floor((y - 135 - 55) / 23));
+      const maxRows = Math.max(1, Math.floor((y - bottomLimit - 55) / 23));
       const chunk = rows.slice(rowOffset, rowOffset + maxRows);
       const cardHeight = 55 + chunk.length * 23;
       const cardBottom = y - cardHeight;
@@ -216,7 +218,7 @@ export async function buildComprasEspelhoPdf(orcamentoId: number) {
   });
 
   if (orcamento.observacoes) {
-    ensureSpace(62);
+    ensureSpace(62 + PDF_SIGNATURE_GAP);
     content += drawRect(50, y - 50, 495, 50, "1 1 1");
     content += drawText("OBSERVAÇÕES", 57, y - 13, 6, true, "0.38 0.45 0.54");
     wrap(orcamento.observacoes, 105, 3).forEach((line, index) => {
@@ -224,7 +226,8 @@ export async function buildComprasEspelhoPdf(orcamentoId: number) {
     });
     y -= 58;
   }
-  content += drawPhysicalSignatureBlock(y);
+  const contentBottom = orcamento.observacoes ? y + 8 : itens.length ? y + 12 : y + 20;
+  content += drawPhysicalSignatureBlock(contentBottom - PDF_SIGNATURE_GAP);
   content += drawText(
     `EMITIDO EM ${dateTimeBR(new Date())} | FORMATO A4 VERTICAL (${PDF_PAGE_WIDTH.toFixed(0)} X ${PDF_PAGE_HEIGHT.toFixed(0)})`,
     50,

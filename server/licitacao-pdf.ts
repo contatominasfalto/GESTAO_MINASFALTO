@@ -5,6 +5,8 @@ import {
   dateTimeBR,
   drawCenteredText,
   drawPhysicalSignatureBlock,
+  paginatePdfRows,
+  PDF_SIGNATURE_GAP,
   drawPageBackground,
   drawRect,
   drawRotatedText,
@@ -159,9 +161,7 @@ export async function buildLicitacaoPdf(
     });
   }
 
-  const chunks = rows.length
-    ? Array.from({ length: Math.ceil(rows.length / 24) }, (_, index) => rows.slice(index * 24, index * 24 + 24))
-    : [[]];
+  const chunks = paginatePdfRows(rows, 24, 17);
   chunks.forEach((chunk, pageIndex) => {
     let content = drawPageBackground(timbrado);
     content += "q 62 0 0 62 50 752 cm /LOGO Do Q\n";
@@ -185,7 +185,7 @@ export async function buildLicitacaoPdf(
     });
     content += drawText(`EMITIDO EM ${dateTimeBR(new Date())}`, 50, 180, 6, false, "0.38 0.45 0.54");
     if (pageIndex === chunks.length - 1) {
-      content += drawPhysicalSignatureBlock(y + 8);
+      content += drawPhysicalSignatureBlock(y + 20 - PDF_SIGNATURE_GAP);
     }
     if (pageIndex > 0) content += drawText(`CONTINUAÇÃO ${pageIndex + 1}`, 470, 730, 6, true, "0.38 0.45 0.54");
     pages.push({ content });

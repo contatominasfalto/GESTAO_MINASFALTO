@@ -10,6 +10,8 @@ import {
   dateTimeBR,
   drawCenteredText,
   drawPhysicalSignatureBlock,
+  paginatePdfRows,
+  PDF_SIGNATURE_GAP,
   drawPageBackground,
   drawRect,
   drawRotatedText,
@@ -269,17 +271,7 @@ export async function buildAlimentacaoPdf(
   });
 
   if (type === "custos_extras") {
-    const rowsPerPage = 6;
-    const detailChunks = extraCosts.length
-      ? Array.from(
-          { length: Math.ceil(extraCosts.length / rowsPerPage) },
-          (_, index) =>
-            extraCosts.slice(
-              index * rowsPerPage,
-              index * rowsPerPage + rowsPerPage
-            )
-        )
-      : [[]];
+    const detailChunks = paginatePdfRows(extraCosts, 6, 5);
     detailChunks.forEach((chunk, pageIndex) => {
       let content = header("DETALHAMENTO - CUSTOS EXTRAS DOS GRUPOS");
       if (!pageIndex) {
@@ -376,19 +368,12 @@ export async function buildAlimentacaoPdf(
         "0.38 0.45 0.54"
       );
       if (pageIndex === detailChunks.length - 1) {
-        content += drawPhysicalSignatureBlock(chunk.length ? y + 64 : 598);
+        content += drawPhysicalSignatureBlock((chunk.length ? y + 84 : 620) - PDF_SIGNATURE_GAP);
       }
       pages.push({ content });
     });
   } else {
-    const rowsPerPage = 24;
-    const tableChunks = data.length
-      ? Array.from(
-          { length: Math.ceil(data.length / rowsPerPage) },
-          (_, index) =>
-            data.slice(index * rowsPerPage, index * rowsPerPage + rowsPerPage)
-        )
-      : [[]];
+    const tableChunks = paginatePdfRows(data, 24, 17);
     tableChunks.forEach((chunk, pageIndex) => {
       let content = header(`DADOS - ${config.titulo}`);
       content += drawRect(50, 700, 495, 20, "0.86 0.90 0.94");
@@ -428,7 +413,7 @@ export async function buildAlimentacaoPdf(
         "0.38 0.45 0.54"
       );
       if (pageIndex === tableChunks.length - 1) {
-        content += drawPhysicalSignatureBlock(y + 8);
+        content += drawPhysicalSignatureBlock(y + 20 - PDF_SIGNATURE_GAP);
       }
       pages.push({ content });
     });
