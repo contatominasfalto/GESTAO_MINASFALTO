@@ -184,7 +184,9 @@ export async function buildLicitacaoPdf(
       y -= 20;
     });
     content += drawText(`EMITIDO EM ${dateTimeBR(new Date())}`, 50, 180, 6, false, "0.38 0.45 0.54");
-    content += drawPhysicalSignatureBlock(147);
+    if (pageIndex === chunks.length - 1) {
+      content += drawPhysicalSignatureBlock(y + 8);
+    }
     if (pageIndex > 0) content += drawText(`CONTINUAÇÃO ${pageIndex + 1}`, 470, 730, 6, true, "0.38 0.45 0.54");
     pages.push({ content });
   });

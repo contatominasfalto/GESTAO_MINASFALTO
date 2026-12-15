@@ -375,7 +375,9 @@ export async function buildAlimentacaoPdf(
         false,
         "0.38 0.45 0.54"
       );
-      content += drawPhysicalSignatureBlock(78);
+      if (pageIndex === detailChunks.length - 1) {
+        content += drawPhysicalSignatureBlock(chunk.length ? y + 64 : 598);
+      }
       pages.push({ content });
     });
   } else {
@@ -425,7 +427,9 @@ export async function buildAlimentacaoPdf(
         false,
         "0.38 0.45 0.54"
       );
-      content += drawPhysicalSignatureBlock(147);
+      if (pageIndex === tableChunks.length - 1) {
+        content += drawPhysicalSignatureBlock(y + 8);
+      }
       pages.push({ content });
     });
   }

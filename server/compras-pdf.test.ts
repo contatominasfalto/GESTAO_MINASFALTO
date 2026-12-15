@@ -65,4 +65,24 @@ describe("Espelho PDF da cotação", () => {
     expect(pdf).toContain("MINASFALTO INDUSTRIA E COMERCIO LTDA");
     expect(pdf).not.toContain("MARCO AURELIO BARRETO MODESTO");
   });
+
+  it("mantém a assinatura com a última proposta e acima do rodapé", async () => {
+    const { buildComprasEspelhoPdf } = await import("./compras-pdf");
+    const { orcamento, itens } = await obterOrcamento();
+    for (const count of [3, 12, 35]) {
+      obterOrcamento.mockResolvedValueOnce({
+        orcamento: { ...orcamento, observacoes: "" },
+        itens,
+        ofertas: Array.from({ length: count }, (_, index) => ({
+          itemId: 1, fornecedor: `FORNECEDOR ${index + 1}`, valorUnitario: 6,
+        })),
+      });
+      const pdf = (await buildComprasEspelhoPdf(9)).buffer.toString("binary");
+      const signature = pdf.lastIndexOf("(MINASFALTO INDUSTRIA E COMERCIO LTDA)");
+      const lastPage = pdf.slice(pdf.lastIndexOf("endstream", signature), pdf.indexOf("endstream", signature));
+      expect(lastPage).toContain(`(FORNECEDOR ${count})`);
+      expect(lastPage).toMatch(/\s(?:9[5-9]|[1-9]\d{2})(?:\.\d+)? Td \(MINASFALTO INDUSTRIA E COMERCIO LTDA\)/);
+      expect(lastPage).toContain("82 Td (EMITIDO EM");
+    }
+  });
 });

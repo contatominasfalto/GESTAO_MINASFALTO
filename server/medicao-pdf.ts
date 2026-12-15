@@ -262,19 +262,26 @@ async function buildMedicaoPdf(pedidoObraIdOrPedidoNum: number) {
     content += drawText(label.toUpperCase(), x + 6, y + 22, 6, true, "0.38 0.45 0.54");
     content += drawText(value, x + 6, y + 8, 8, true, "0 0.10 0.20");
   };
-  const section = (title: string, headers: string[], rows: unknown[][]) => {
+  const section = (title: string, headers: string[], rows: unknown[][], last = false) => {
     if (y < CONTENT_BOTTOM_Y + 70) newPage();
     const widths = headers.map(() => 495 / headers.length);
-    content += drawRect(50, y, 495, 18, "0.86 0.90 0.94");
-    content += drawText(title, 56, y + 6, 9, true, "0 0.10 0.20");
-    y -= 18;
-    headers.forEach((header, index) => {
-      content += drawText(header, 52 + widths.slice(0, index).reduce((a, b) => a + b, 0), y + 5, 6, true, "0 0.10 0.20");
-    });
-    y -= 14;
+    const drawHeader = () => {
+      content += drawRect(50, y, 495, 18, "0.86 0.90 0.94");
+      content += drawText(title, 56, y + 6, 9, true, "0 0.10 0.20");
+      y -= 18;
+      headers.forEach((header, index) => {
+        content += drawText(header, 52 + widths.slice(0, index).reduce((a, b) => a + b, 0), y + 5, 6, true, "0 0.10 0.20");
+      });
+      y -= 14;
+    };
+    drawHeader();
     const tableRows = rows.length ? rows : [[`Nenhum registro em ${title.toLowerCase()}`]];
-    for (const row of tableRows) {
-      if (y < CONTENT_BOTTOM_Y) newPage();
+    tableRows.forEach((row, rowIndex) => {
+      const reserve = last && rowIndex === tableRows.length - 1 ? 40 : 0;
+      if (y < CONTENT_BOTTOM_Y + reserve) {
+        newPage();
+        drawHeader();
+      }
       row.forEach((cell, index) => {
         const x = 52 + widths.slice(0, index).reduce((a, b) => a + b, 0);
         wrap(cell, Math.max(10, Math.floor(widths[index] / 4.2)), 2).forEach((line, lineIndex) => {
@@ -282,15 +289,8 @@ async function buildMedicaoPdf(pedidoObraIdOrPedidoNum: number) {
         });
       });
       y -= 22;
-    }
+    });
     y -= 10;
-  };
-  const signatureBlock = () => {
-    if (y < CONTENT_BOTTOM_Y + 100) newPage();
-    y -= 24;
-    const lineY = y - 57;
-    content += drawPhysicalSignatureBlock(lineY);
-    y = lineY - 62;
   };
 
   newPage();
@@ -332,8 +332,8 @@ async function buildMedicaoPdf(pedidoObraIdOrPedidoNum: number) {
     money(item.valorTotal),
     item.situacao,
     item.complemento,
-  ]));
-  signatureBlock();
+  ]), true);
+  content += drawPhysicalSignatureBlock(y + 8);
   pages.push(content);
 
   return {
@@ -402,19 +402,26 @@ async function buildCronologicoPdf(pedidoObraIdOrPedidoNum: number, referenciaMe
     content += drawText(label.toUpperCase(), x + 6, y + 22, 6, true, "0.38 0.45 0.54");
     content += drawText(value, x + 6, y + 8, 8, true, "0 0.10 0.20");
   };
-  const section = (title: string, headers: string[], rows: unknown[][]) => {
+  const section = (title: string, headers: string[], rows: unknown[][], last = false) => {
     if (y < CONTENT_BOTTOM_Y + 70) newPage();
     const widths = headers.map(() => 495 / headers.length);
-    content += drawRect(50, y, 495, 18, "0.86 0.90 0.94");
-    content += drawText(title, 56, y + 6, 9, true, "0 0.10 0.20");
-    y -= 18;
-    headers.forEach((header, index) => {
-      content += drawText(header, 52 + widths.slice(0, index).reduce((a, b) => a + b, 0), y + 5, 6, true, "0 0.10 0.20");
-    });
-    y -= 14;
+    const drawHeader = () => {
+      content += drawRect(50, y, 495, 18, "0.86 0.90 0.94");
+      content += drawText(title, 56, y + 6, 9, true, "0 0.10 0.20");
+      y -= 18;
+      headers.forEach((header, index) => {
+        content += drawText(header, 52 + widths.slice(0, index).reduce((a, b) => a + b, 0), y + 5, 6, true, "0 0.10 0.20");
+      });
+      y -= 14;
+    };
+    drawHeader();
     const tableRows = rows.length ? rows : [[`Nenhum registro em ${title.toLowerCase()}`]];
-    for (const row of tableRows) {
-      if (y < CONTENT_BOTTOM_Y) newPage();
+    tableRows.forEach((row, rowIndex) => {
+      const reserve = last && rowIndex === tableRows.length - 1 ? 40 : 0;
+      if (y < CONTENT_BOTTOM_Y + reserve) {
+        newPage();
+        drawHeader();
+      }
       row.forEach((cell, index) => {
         const x = 52 + widths.slice(0, index).reduce((a, b) => a + b, 0);
         wrap(cell, Math.max(10, Math.floor(widths[index] / 4.2)), 2).forEach((line, lineIndex) => {
@@ -422,15 +429,8 @@ async function buildCronologicoPdf(pedidoObraIdOrPedidoNum: number, referenciaMe
         });
       });
       y -= 22;
-    }
+    });
     y -= 10;
-  };
-  const signatureBlock = () => {
-    if (y < CONTENT_BOTTOM_Y + 100) newPage();
-    y -= 24;
-    const lineY = y - 57;
-    content += drawPhysicalSignatureBlock(lineY);
-    y = lineY - 62;
   };
 
   newPage();
@@ -472,8 +472,8 @@ async function buildCronologicoPdf(pedidoObraIdOrPedidoNum: number, referenciaMe
     money(item.valorTotal),
     item.situacao,
     item.complemento,
-  ]));
-  signatureBlock();
+  ]), true);
+  content += drawPhysicalSignatureBlock(y + 8);
   pages.push(content);
 
   return {

@@ -121,7 +121,7 @@ export async function buildComprasEspelhoPdf(orcamentoId: number) {
     let rowOffset = 0;
     let segment = 0;
     while (rowOffset < rows.length) {
-      if (y - 78 < 125) {
+      if (y - 78 < 135) {
         newPage(true);
         content += drawText(
           "ITENS E MARCAS DO PRODUTO - CONTINUAÇÃO",
@@ -133,7 +133,7 @@ export async function buildComprasEspelhoPdf(orcamentoId: number) {
         );
         y -= 22;
       }
-      const maxRows = Math.max(1, Math.floor((y - 125 - 55) / 23));
+      const maxRows = Math.max(1, Math.floor((y - 135 - 55) / 23));
       const chunk = rows.slice(rowOffset, rowOffset + maxRows);
       const cardHeight = 55 + chunk.length * 23;
       const cardBottom = y - cardHeight;
@@ -224,8 +224,7 @@ export async function buildComprasEspelhoPdf(orcamentoId: number) {
     });
     y -= 58;
   }
-  if (y < 220) newPage(true);
-  content += drawPhysicalSignatureBlock(155);
+  content += drawPhysicalSignatureBlock(y);
   content += drawText(
     `EMITIDO EM ${dateTimeBR(new Date())} | FORMATO A4 VERTICAL (${PDF_PAGE_WIDTH.toFixed(0)} X ${PDF_PAGE_HEIGHT.toFixed(0)})`,
     50,
