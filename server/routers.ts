@@ -1711,6 +1711,7 @@ export const appRouter = router({
     estadoSincronizacaoHop: protectedProcedure
       .input(z.object({ offset: z.number().int().nonnegative() }).optional())
       .query(({ input }) => getCommercialHopStatus(input?.offset)),
+    progressoSincronizacaoHop: protectedProcedure.query(() => getCommercialHopStatus(0, false)),
     logSincronizacaoHop: protectedProcedure
       .input(z.object({ id: z.string().regex(/^[1-9]\d{0,17}$/), offset: z.number().int().nonnegative() }))
       .query(({ input }) => getHopExecutionLog(input.id, input.offset)),

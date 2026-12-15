@@ -79,6 +79,22 @@ describe("controle de acesso", () => {
     expect(permissionTargetForProcedure("userManagement.replaceUserPermissions", "mutation")).toEqual({ resource: "usuarios", action: "manage" });
   });
 
+  it("separa a execução do Hop da consulta ao histórico e às linhas de log", () => {
+    for (const procedure of ["estadoSincronizacaoHop", "logSincronizacaoHop"]) {
+      expect(permissionTargetForProcedure(`crti.${procedure}`, "query")).toEqual({ resource: "inicio", action: "hop_log" });
+    }
+    for (const procedure of ["solicitarSincronizacaoHop", "cancelarSincronizacaoHop"]) {
+      expect(permissionTargetForProcedure(`crti.${procedure}`, "mutation")).toEqual({ resource: "inicio", action: "hop_update" });
+    }
+    expect(permissionTargetForProcedure("crti.progressoSincronizacaoHop", "query")).toEqual({ resource: "inicio", action: "hop_update" });
+    expect(effectAllows("view", "hop_log")).toBe(true);
+    expect(effectAllows("view", "hop_update")).toBe(false);
+    for (const profile of ["comercial", "subcomercial", "gerencia", "diretoria"]) {
+      expect(legacyProfileEffect(profile, "inicio", "hop_log")).toBe("deny");
+      expect(legacyProfileEffect(profile, "inicio", "hop_update")).toBe("deny");
+    }
+  });
+
   it("payload administrativo inválido é rejeitado por Zod", async () => {
     const master = { ...commonUser, id: 1, openId: "local_login:admfull", username: "admfull", name: "admfull", role: "admin" as const, profile: "admfull" as const, isProtected: true };
     const caller = appRouter.createCaller({ req: {} as any, res: {} as any, user: master });

@@ -33,12 +33,12 @@ type HopJob = {
   } & Record<string, unknown>) | null;
 };
 
-export async function getCommercialHopStatus(offset = 0) {
+export async function getCommercialHopStatus(offset = 0, includeHistory = true) {
   const db = getPool();
   if (!db) return { enabled: false, jobs: [] as HopJob[], hasOlder: false };
   const { rows: jobs } = await db.query<HopJob>(
     `SELECT id, origem, situacao, solicitada_em, iniciada_em, concluida_em,
-            to_jsonb(atualizacao)->'relatorio' AS relatorio,
+            CASE WHEN $3::boolean THEN to_jsonb(atualizacao)->'relatorio' END AS relatorio,
             to_jsonb(atualizacao)->>'fase' AS fase,
             situacao = 'executando' AND to_jsonb(atualizacao)->>'cancelamento_em' IS NOT NULL AS cancelando,
             (to_jsonb(atualizacao) ? 'cancelamento_em')
@@ -46,7 +46,8 @@ export async function getCommercialHopStatus(offset = 0) {
               AND (situacao = 'pendente' OR (situacao = 'executando' AND COALESCE(to_jsonb(atualizacao)->>'fase', '') = 'coleta'))
               AS pode_parar
        FROM crti_homologacao.comercial_atualizacoes AS atualizacao
-      ORDER BY id DESC LIMIT 21 OFFSET $1`, [offset],
+      ORDER BY CASE WHEN NOT $3::boolean AND situacao IN ('pendente', 'executando') THEN 0 ELSE 1 END,
+               id DESC LIMIT $2 OFFSET $1`, [offset, includeHistory ? 21 : 1, includeHistory],
   );
   return { enabled: true, jobs: jobs.slice(0, 20), hasOlder: jobs.length > 20 };
 }

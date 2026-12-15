@@ -110,7 +110,11 @@ function HopExecutionLog({ id, running }: { id: string; running: boolean }) {
   );
 }
 
-export default function CommercialUpdate({ userId }: { userId: number }) {
+export default function CommercialUpdate({ userId, canUpdate, canReadLog }: {
+  userId: number;
+  canUpdate: boolean;
+  canReadLog: boolean;
+}) {
   const utils = trpc.useUtils();
   const storageKey = `minasfalto:commercial-update:read:${userId}`;
   const [read, setRead] = useState<string[]>(() => {
@@ -126,12 +130,16 @@ export default function CommercialUpdate({ userId }: { userId: number }) {
   const [selectedId, setSelectedId] = useState<string>();
   const [confirmStopId, setConfirmStopId] = useState<string>();
   const [now, setNow] = useState(Date.now);
-  const hop = trpc.crti.estadoSincronizacaoHop.useQuery(undefined, {
+  const polling = {
     retry: false,
-    refetchInterval: query => query.state.data?.enabled === false ? 30000 : 5000,
-  });
+    refetchInterval: (query: { state: { data?: { enabled: boolean } } }) =>
+      query.state.data?.enabled === false ? 30000 : 5000,
+  } as const;
+  const logStatus = trpc.crti.estadoSincronizacaoHop.useQuery(undefined, { ...polling, enabled: canReadLog });
+  const progress = trpc.crti.progressoSincronizacaoHop.useQuery(undefined, { ...polling, enabled: canUpdate && !canReadLog });
+  const hop = canReadLog ? logStatus : progress;
   const history = trpc.crti.estadoSincronizacaoHop.useQuery({ offset: historyOffset }, {
-    enabled: open && historyOffset > 0,
+    enabled: canReadLog && open && historyOffset > 0,
   });
   const request = trpc.crti.solicitarSincronizacaoHop.useMutation({
     onSuccess: ({ id }) => {
@@ -154,7 +162,7 @@ export default function CommercialUpdate({ userId }: { userId: number }) {
   const historyPage = historyOffset === 0 ? hop.data : history.data;
   const visibleJobs = historyPage?.jobs ?? [];
   const selected = request.isPending ? undefined : selectedId ? visibleJobs.find(job => job.id === selectedId) : visibleJobs[0];
-  const viewedId = open && selected?.concluida_em ? selected.id : undefined;
+  const viewedId = canReadLog && open && selected?.concluida_em ? selected.id : undefined;
 
   useEffect(() => {
     if (!active) return;
@@ -190,21 +198,22 @@ export default function CommercialUpdate({ userId }: { userId: number }) {
   return (
     <div className="home-commercial-sync">
       <span className="commercial-update-status" role="status">{statusText}</span>
-      <button type="button" disabled={!hop.data?.enabled || hop.isError || request.isPending || Boolean(active)}
+      {canUpdate && <button type="button" disabled={!hop.data?.enabled || hop.isError || request.isPending || Boolean(active)}
         onClick={() => {
+          setHistoryOffset(0);
           setSelectedId(undefined);
           setOpen(true);
           request.mutate();
         }}>
         <RefreshCw size={15} aria-hidden="true" className={active?.situacao === "executando" ? "motion-safe:animate-spin" : undefined} />
         UPDATE HOP
-      </button>
-      <button type="button" aria-label={unread ? `Log de atualizações, ${unread} não lidos` : "Log de atualizações"}
-        onClick={() => { request.reset(); setSelectedId(undefined); setOpen(true); }}>
+      </button>}
+      {canReadLog && <button type="button" aria-label={unread ? `Log de atualizações, ${unread} não lidos` : "Log de atualizações"}
+        onClick={() => { request.reset(); setHistoryOffset(0); setSelectedId(undefined); setOpen(true); }}>
         <Bell size={15} aria-hidden="true" />
         Log
         {unread > 0 && <span className="commercial-update-badge" aria-hidden="true">{unread}</span>}
-      </button>
+      </button>}
       <Dialog open={open} onOpenChange={value => {
         setOpen(value);
         if (!value) setConfirmStopId(undefined);
@@ -212,10 +221,10 @@ export default function CommercialUpdate({ userId }: { userId: number }) {
         <DialogContent className="desktop-dialog commercial-update-dialog">
           <DialogHeader>
             <DialogTitle>UPDATE HOP</DialogTitle>
-            <DialogDescription>Histórico de execuções do Hop</DialogDescription>
+            <DialogDescription>{canReadLog ? "Histórico de execuções do Hop" : "Andamento da atualização"}</DialogDescription>
           </DialogHeader>
           <div className="commercial-update-body">
-            {selected?.pode_parar && (
+            {canUpdate && selected?.pode_parar && (
               <div className="commercial-update-stop">
                 {confirmStopId === selected.id ? (
                   <>
@@ -250,7 +259,7 @@ export default function CommercialUpdate({ userId }: { userId: number }) {
             }}>Execuções anteriores</button>}
             {history.isLoading && <p>Carregando execuções…</p>}
             {history.error && <p role="alert">{history.error.message}</p>}
-            {visibleJobs.length > 0 && (
+            {canReadLog && visibleJobs.length > 0 && (
               <label className="commercial-update-run">
                 Execução
                 <select value={selected?.id ?? ""} onChange={event => {
@@ -279,9 +288,9 @@ export default function CommercialUpdate({ userId }: { userId: number }) {
                   </>}
                   {selected.concluida_em && <><dt>Término</dt><dd>{timestamp.format(selected.concluida_em)}</dd></>}
                 </dl>
-                {selected.situacao === "falhou" && <p role="alert">O Hop encerrou com falha. Consulte os logs do worker no Render para diagnosticar.</p>}
+                {selected.situacao === "falhou" && <p role="alert">O Hop encerrou com falha.</p>}
                 {selected.situacao === "cancelada" && <p>A execução foi cancelada. As etapas já concluídas continuam gravadas.</p>}
-                {selected.relatorio?.etapas?.length ? selected.relatorio.etapas.map(attempt => (
+                {canReadLog && (selected.relatorio?.etapas?.length ? selected.relatorio.etapas.map(attempt => (
                   <section key={`${attempt.modulo}-${attempt.tentativa}`}>
                     <h3>{{
                       comercial: "Comercial",
@@ -320,8 +329,8 @@ export default function CommercialUpdate({ userId }: { userId: number }) {
                       );
                     })}
                   </dl>
-                ) : selected.concluida_em && <p>Esta execução terminou sem um resumo registrado.</p>}
-                <HopExecutionLog key={selected.id} id={selected.id} running={!selected.concluida_em} />
+                ) : selected.concluida_em && <p>Esta execução terminou sem um resumo registrado.</p>)}
+                {canReadLog && <HopExecutionLog key={selected.id} id={selected.id} running={!selected.concluida_em} />}
               </>
             ) : !request.isPending && !hop.isLoading && <p>Nenhuma execução disponível.</p>}
           </div>

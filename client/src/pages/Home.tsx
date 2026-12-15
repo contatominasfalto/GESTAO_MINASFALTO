@@ -55,7 +55,8 @@ export default function Home({ view = "welcome" }: { view?: HomeView }) {
   const canAccessStock = permissions.can("estoque");
   const canAccessCosts = permissions.can("custo_obras");
   const activeView = view === "costs" && canAccessCosts ? "costs" : "welcome";
-  const canSyncCommercial = permissions.can("comercial", "sync");
+  const canUpdateHop = permissions.can("inicio", "hop_update");
+  const canReadHopLog = permissions.can("inicio", "hop_log");
   const logout = trpc.auth.logout.useMutation({
     onSuccess: async () => {
       utils.auth.me.setData(undefined, null);
@@ -180,7 +181,9 @@ export default function Home({ view = "welcome" }: { view?: HomeView }) {
           >
             <Menu size={28} />
           </button>
-          {canAccessCommercial && canSyncCommercial && user && <CommercialUpdate key={user.id} userId={user.id} />}
+          {(canUpdateHop || canReadHopLog) && user && (
+            <CommercialUpdate key={user.id} userId={user.id} canUpdate={canUpdateHop} canReadLog={canReadHopLog} />
+          )}
         </header>
 
         <section className={`home-stage${activeView === "welcome" ? " home-stage-welcome" : ""}`}>

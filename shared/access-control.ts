@@ -13,6 +13,8 @@ export type PermissionAction =
   | "export"
   | "import"
   | "sync"
+  | "hop_update"
+  | "hop_log"
   | "manage"
   | "alerts"
   | "documents";
@@ -43,7 +45,12 @@ export const ACCESS_CATALOG: AccessResource[] = [
     key: "inicio",
     label: "Dashboard / Início",
     route: "/",
-    actions: [access, read],
+    actions: [
+      access,
+      read,
+      { key: "hop_update", label: "Executar UPDATE HOP", write: true },
+      { key: "hop_log", label: "Consultar Log do Hop", write: false },
+    ],
   },
   {
     key: "comercial",
@@ -144,6 +151,7 @@ export function isReadAction(action: string) {
   return (
     action === "access" ||
     action === "read" ||
+    action === "hop_log" ||
     action === "export" ||
     action === "documents"
   );
@@ -173,8 +181,10 @@ export function permissionTargetForProcedure(
   path: string,
   type: "query" | "mutation" | "subscription"
 ) {
-  if (["crti.estadoSincronizacaoHop", "crti.logSincronizacaoHop", "crti.solicitarSincronizacaoHop", "crti.cancelarSincronizacaoHop"].includes(path))
-    return { resource: "comercial", action: "sync" as PermissionAction };
+  if (["crti.estadoSincronizacaoHop", "crti.logSincronizacaoHop"].includes(path))
+    return { resource: "inicio", action: "hop_log" as const };
+  if (["crti.progressoSincronizacaoHop", "crti.solicitarSincronizacaoHop", "crti.cancelarSincronizacaoHop"].includes(path))
+    return { resource: "inicio", action: "hop_update" as const };
 
   const root = path.split(".")[0];
   const resource =
@@ -237,6 +247,7 @@ export function legacyProfileEffect(
 ): PermissionEffect {
   const key = normalizeIdentity(profile);
   if (key === MASTER_USERNAME) return "allow";
+  if (resource === "inicio" && (action === "hop_update" || action === "hop_log")) return "deny";
   // Mantém o comportamento anterior para usuários ativos. A preferência
   // individual "Não" passa a ter precedência quando for configurada.
   if (resource === "licitacoes" && action === "alerts") return "allow";
