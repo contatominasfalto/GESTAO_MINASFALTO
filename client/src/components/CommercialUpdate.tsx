@@ -31,6 +31,7 @@ const reportFields = {
   titulosInseridosOuAlterados: "Títulos financeiros incluídos ou atualizados",
   obrasAlteradas: "Pedidos Obras incluídos ou atualizados",
   obrasInativadas: "Pedidos Obras inativados",
+  custosObrasAlterados: "Custos de obras incluídos ou atualizados",
   itensSemQuantidade: "Itens sem quantidade no CRTI",
   tempoSaidasMs: "Tempo de coleta das saídas",
   tempoGravacaoMs: "Tempo de gravação",

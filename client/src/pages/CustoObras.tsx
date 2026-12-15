@@ -460,8 +460,7 @@ export default function CustoObras({ homologation = false }: { homologation?: bo
   const pedidosTotal = Array.isArray(pedidosPayload) ? pedidos.length : pedidosPayload?.total ?? pedidos.length;
   const pedidosTotalPages = Array.isArray(pedidosPayload) ? 1 : pedidosPayload?.totalPages ?? 1;
   const effectiveTipoContaFilter = somentePagarNaoVinculados ? "Pagar" : tipoContaFilter;
-  const { data: despesasResult, error: despesasError, isLoading: isLoadingDespesas,
-    isFetching: isFetchingDespesas, refetch: refetchDespesas } = trpc.despesasTabelaGeral.list.useQuery({
+  const { data: despesasResult, error: despesasError, isLoading: isLoadingDespesas } = trpc.despesasTabelaGeral.list.useQuery({
     tipoConta: effectiveTipoContaFilter,
     search: despesasSearchTerm,
     somenteNaoVinculados: somentePagarNaoVinculados,
@@ -477,14 +476,14 @@ export default function CustoObras({ homologation = false }: { homologation?: bo
   const coletaObras = pedidosResult && "coletadoEm" in pedidosResult ? pedidosResult.coletadoEm : null;
   const coletaFinanceira = despesasResult && "coletadoEm" in despesasResult ? despesasResult.coletadoEm : null;
   const modalPedidoId = Number(modalPedido?.id || 0);
-  const { data: modalData, isLoading: isLoadingModal } = trpc.pedidosObras.modal.useQuery(
+  const { data: modalData, error: modalError, isLoading: isLoadingModal } = trpc.pedidosObras.modal.useQuery(
     { pedidoObraId: modalPedidoId },
     { enabled: Boolean(modalPedidoId) },
   );
   const modalDespesas = modalData?.despesas ?? [];
   const modalCustos = modalData?.custos ?? [];
   const modalResultadoAlocacoes = modalData?.resultadoAlocacoes ?? [];
-  const { data: availableExpensesResult, isLoading: isLoadingAvailableExpenses } = trpc.pedidosObras.despesasDisponiveis.useQuery(
+  const { data: availableExpensesResult, error: availableExpensesError, isLoading: isLoadingAvailableExpenses } = trpc.pedidosObras.despesasDisponiveis.useQuery(
     {
       pedidoObraId: modalPedidoId || 1,
       tipoConta: linkTipoContaFilter,
@@ -498,29 +497,6 @@ export default function CustoObras({ homologation = false }: { homologation?: bo
   const availableExpensesTotal = availableExpensesResult?.total ?? 0;
   const availableExpensesTotalPages = availableExpensesResult?.totalPages ?? 1;
   const modalReceitas = modalData?.receitas ?? [];
-
-  const { mutate: sincronizarCustos, isPending: isSyncing } = trpc.crti.sincronizacaoCustosObras.useMutation({
-    onSuccess: (data) => {
-      if (!data.obras.sucesso || !data.despesas.sucesso || !data.custos.sucesso) {
-        const mensagem = !data.obras.sucesso
-          ? data.obras.mensagem
-          : !data.despesas.sucesso
-            ? data.despesas.mensagem
-            : data.custos.mensagem;
-        toast.error(`CRTI Custos: ${mensagem}`);
-        return;
-      }
-      toast.success(
-        `CRTI Custos: obras ${data.obras.pedidosImportados} novos/${data.obras.pedidosAtualizados} atualizados, despesas ${data.despesas.pedidosAtualizados} processadas, custos ${data.custos.pedidosAtualizados} processados`
-      );
-    },
-    onError: (syncError) => toast.error(`Erro ao sincronizar CRTI Custos: ${syncError.message}`),
-    onSettled: () => {
-      refetch();
-      void utils.despesasTabelaGeral.list.invalidate();
-      void utils.crti.ultimaAtualizacaoObras.invalidate();
-    },
-  });
 
   const invalidateModal = () => {
     if (modalPedidoId) {
@@ -618,7 +594,7 @@ export default function CustoObras({ homologation = false }: { homologation?: bo
   const vincularSaidasAutomaticas = trpc.pedidosObras.vincularSaidasAutomaticas.useMutation({
     onSuccess: (data) => {
       toast.success(
-        `Vinculo automatico: ${data.vinculadas} vinculada(s), ${data.semPedido} sem pedido encontrado`
+        `Vínculo automático: ${data.despesasVinculadas} despesa(s), ${data.receitasVinculadas} receita(s), ${data.semPedido} sem pedido identificado.`
       );
       refetch();
       void utils.pedidosObras.list.invalidate();
@@ -827,7 +803,6 @@ export default function CustoObras({ homologation = false }: { homologation?: bo
   };
 
   const openPedidoModal = (pedido: any) => {
-    if (homologation) return;
     setSelectedPedido(pedido);
     setReceitaGroupOpen(false);
     setCustosGroupOpen(false);
@@ -840,7 +815,7 @@ export default function CustoObras({ homologation = false }: { homologation?: bo
     setModalResultTab("geral");
     setChronologicalOpenYears({});
     setChronologicalOpenGroups({});
-    setModalPedido(pedido);
+    setModalPedido({ ...pedido, id: Number(pedido.id) });
   };
 
   const handlePedidosTableKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
@@ -1672,9 +1647,7 @@ export default function CustoObras({ homologation = false }: { homologation?: bo
               className="desktop-search"
             />
 
-            <button className="desktop-refresh" onClick={() => homologation ? void refetch() : sincronizarCustos()} disabled={isSyncing}>
-              <RefreshCw size={13} /> {homologation ? "Recarregar tabela" : isSyncing ? "Sincronizando..." : "Atualizar CRTI"}
-            </button>
+
           </section>
 
           <main className="desktop-grid-frame costs-grid-frame">
@@ -1808,11 +1781,7 @@ export default function CustoObras({ homologation = false }: { homologation?: bo
               <Link2 size={13} /> {vincularSaidasAutomaticas.isPending ? "Vinculando..." : "Vinculo automatico"}
             </button>
 
-            <button className="desktop-refresh"
-              onClick={() => homologation ? void refetchDespesas() : sincronizarCustos()}
-              disabled={homologation ? isFetchingDespesas : isSyncing}>
-              <RefreshCw size={13} /> {homologation ? "Recarregar tabela" : isSyncing ? "Sincronizando..." : "Atualizar CRTI"}
-            </button>
+
           </section>
 
           <main className="desktop-grid-frame costs-grid-frame">
@@ -1953,6 +1922,7 @@ export default function CustoObras({ homologation = false }: { homologation?: bo
             <div className="cost-detail-heading">
               <DialogTitle>Pedido {modalPedido?.pedido}</DialogTitle>
               <DialogDescription>{modalPedido?.cliente}</DialogDescription>
+              {modalError && <p role="alert">{modalError.message}</p>}
             </div>
           </DialogHeader>
           <section className="cost-detail-workspace" aria-label="Area de trabalho do pedido">
@@ -3063,6 +3033,10 @@ export default function CustoObras({ homologation = false }: { homologation?: bo
                 {isLoadingAvailableExpenses ? (
                   <tr>
                     <td colSpan={11} className="desktop-empty">Carregando despesas disponiveis...</td>
+                  </tr>
+                ) : availableExpensesError ? (
+                  <tr>
+                    <td colSpan={11} className="desktop-empty" role="alert">{availableExpensesError.message}</td>
                   </tr>
                 ) : availableExpenses.length === 0 ? (
                   <tr>

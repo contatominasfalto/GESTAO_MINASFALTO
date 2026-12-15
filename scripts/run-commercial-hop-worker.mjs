@@ -22,6 +22,7 @@ const reportFields = [
   "itensInseridosOuAlterados", "itensRemovidos", "saidasInseridasOuAlteradas", "saidasRemovidas",
   "tempoPedidosMs", "tempoSaidasMs", "tempoGravacaoMs",
   "registrosValidados", "titulosInseridosOuAlterados", "obrasAlteradas", "obrasInativadas", "itensSemQuantidade",
+  "custosObrasAlterados",
 ];
 
 const stages = [

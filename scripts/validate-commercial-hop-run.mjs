@@ -186,7 +186,12 @@ async function collectSaidas(dataInicio, orderIds) {
       const quantidade = !obras && decimal(quantity) && (unidade !== "SC" || Number.isSafeInteger(Number(quantity)))
         ? Number(quantity) : null;
       if (!obras && quantidade === null) console.warn(`Quantidade a conferir: pedido ${id_ped}, ticket ${ticket}, unidade ${unidade}.`);
-      saidas.set(id_saida, { id_saida, id_ped, id_material, unidade, quantidade, valor_liquido: Number(value) });
+      if (obras && !decimal(row.valorTotal)) throw new Error(`Valor da saída ausente ou inválido no ticket ${ticket}.`);
+      saidas.set(id_saida, {
+        id_saida, id_ped, id_material, unidade, quantidade, valor_liquido: Number(value),
+        ...(obras ? { ticket, data_emissao: date, valor_custo: Number(row.valorTotal),
+          material: row.material?.descricao ?? "" } : {}),
+      });
   }
   return [...saidas.values()];
 }

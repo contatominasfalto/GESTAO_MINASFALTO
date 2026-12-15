@@ -3,6 +3,10 @@ import { readFile } from "fs/promises";
 import path from "path";
 import * as db from "./db";
 import { getAppBasePath } from "./_core/basePath";
+import { isCommercialHomologation } from "./commercial-homologation";
+import { getHomologationWork, getHomologationWorkModal } from "./obras-homologation";
+import { sdk } from "./_core/sdk";
+import { assertPermission } from "./access-control-db";
 
 export type PdfImage = {
   data: Buffer;
@@ -220,12 +224,14 @@ const receitaStatus = (item: any) =>
   item?.status === "Outros" ? item?.tipoReceitaOutros || "Outros" : item?.status || "";
 
 async function buildMedicaoPdf(pedidoObraIdOrPedidoNum: number) {
-  const pedido = await db.getPedidoObraById(pedidoObraIdOrPedidoNum)
-    ?? await db.getPedidoObraByNumber(String(pedidoObraIdOrPedidoNum));
+  const pedido = isCommercialHomologation() ? await getHomologationWork(pedidoObraIdOrPedidoNum)
+    : await db.getPedidoObraById(pedidoObraIdOrPedidoNum)
+      ?? await db.getPedidoObraByNumber(String(pedidoObraIdOrPedidoNum));
   if (!pedido) throw new Error(`Pedido nao encontrado: ${pedidoObraIdOrPedidoNum}`);
 
   const pedidoObraId = Number(pedido.id);
-  const modal = await db.getPedidoObraModalData(pedidoObraId);
+  const modal = isCommercialHomologation() ? await getHomologationWorkModal(pedidoObraId)
+    : await db.getPedidoObraModalData(pedidoObraId);
   const receitas = modal.receitas as any[];
   const despesas = modal.despesas as any[];
   const custos = modal.custos as any[];
@@ -341,12 +347,14 @@ async function buildMedicaoPdf(pedidoObraIdOrPedidoNum: number) {
 async function buildCronologicoPdf(pedidoObraIdOrPedidoNum: number, referenciaMes: string) {
   if (!/^\d{4}-\d{2}$/.test(referenciaMes)) throw new Error(`Mes invalido: ${referenciaMes}`);
 
-  const pedido = await db.getPedidoObraById(pedidoObraIdOrPedidoNum)
-    ?? await db.getPedidoObraByNumber(String(pedidoObraIdOrPedidoNum));
+  const pedido = isCommercialHomologation() ? await getHomologationWork(pedidoObraIdOrPedidoNum)
+    : await db.getPedidoObraById(pedidoObraIdOrPedidoNum)
+      ?? await db.getPedidoObraByNumber(String(pedidoObraIdOrPedidoNum));
   if (!pedido) throw new Error(`Pedido nao encontrado: ${pedidoObraIdOrPedidoNum}`);
 
   const pedidoObraId = Number(pedido.id);
-  const modal = await db.getPedidoObraModalData(pedidoObraId);
+  const modal = isCommercialHomologation() ? await getHomologationWorkModal(pedidoObraId)
+    : await db.getPedidoObraModalData(pedidoObraId);
   const alocacoes = new Map<string, any>();
   (modal.resultadoAlocacoes as any[]).forEach((item) => {
     alocacoes.set(`${item.itemTipo}:${item.itemId}`, item);
@@ -477,7 +485,24 @@ async function buildCronologicoPdf(pedidoObraIdOrPedidoNum: number, referenciaMe
 }
 
 export function registerMedicaoPdfRoutes(app: Express) {
+  const authorize = async (req: Request, res: Response) => {
+    if (!isCommercialHomologation()) return true;
+    const user = await sdk.authenticateRequest(req).catch(() => null);
+    if (!user) {
+      res.sendStatus(401);
+      return false;
+    }
+    try {
+      await assertPermission(user, "custo_obras", "access");
+      await assertPermission(user, "custo_obras", "read");
+      return true;
+    } catch {
+      res.sendStatus(403);
+      return false;
+    }
+  };
   const handler = async (req: Request, res: Response) => {
+    if (!await authorize(req, res)) return;
     const pedidoObraIdOrPedidoNum = Number(req.params.id);
     if (!Number.isFinite(pedidoObraIdOrPedidoNum)) {
       res.status(400).send("Pedido invalido");
@@ -495,6 +520,7 @@ export function registerMedicaoPdfRoutes(app: Express) {
     }
   };
   const cronologicoHandler = async (req: Request, res: Response) => {
+    if (!await authorize(req, res)) return;
     const pedidoObraIdOrPedidoNum = Number(req.params.id);
     const referenciaMes = String(req.params.month || "");
     if (!Number.isFinite(pedidoObraIdOrPedidoNum)) {

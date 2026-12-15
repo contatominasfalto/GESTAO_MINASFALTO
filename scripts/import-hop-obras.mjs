@@ -62,9 +62,25 @@ try {
     UPDATE crti_homologacao.pedidos_obras AS atual SET ativo = false
     WHERE ativo AND NOT EXISTS (SELECT 1 FROM obras_importacao AS carga WHERE carga.pedido = atual.pedido)
   `);
+  const changedCosts = await db.query(`
+    INSERT INTO crti_homologacao.obras_custos AS atual (chave,pedido,documento,data_emissao,valor,material)
+    SELECT id_saida,id_ped,ticket,data_emissao,valor_custo,material
+    FROM jsonb_to_recordset($1::jsonb) AS s(
+      id_saida text,id_ped bigint,ticket text,data_emissao date,valor_custo numeric,material text)
+    ON CONFLICT (chave) DO UPDATE SET
+      documento=EXCLUDED.documento,data_emissao=EXCLUDED.data_emissao,
+      valor=EXCLUDED.valor,material=EXCLUDED.material,ativo=true
+    WHERE (atual.documento,atual.data_emissao,atual.valor,atual.material,atual.ativo)
+      IS DISTINCT FROM (EXCLUDED.documento,EXCLUDED.data_emissao,EXCLUDED.valor,EXCLUDED.material,EXCLUDED.ativo)
+  `, [JSON.stringify(outputs)]);
+  await db.query(`
+    UPDATE crti_homologacao.obras_custos AS atual SET ativo=false WHERE ativo
+      AND NOT EXISTS (SELECT 1 FROM unnest($1::text[]) AS s(chave) WHERE s.chave=atual.chave)
+  `, [outputs.map(row => row.id_saida)]);
   const apply = args.includes("--apply");
   await db.query(apply ? "COMMIT" : "ROLLBACK");
-  console.log(JSON.stringify({ obrasAlteradas: changed.rowCount, obrasInativadas: inactive.rowCount, gravado: apply }));
+  console.log(JSON.stringify({ obrasAlteradas: changed.rowCount, obrasInativadas: inactive.rowCount,
+    custosObrasAlterados: changedCosts.rowCount, gravado: apply }));
 } catch (error) {
   await db.query("ROLLBACK");
   throw error;

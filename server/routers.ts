@@ -1,7 +1,11 @@
 import { COMMERCIAL_SORT_COLUMNS } from "../shared/commercial-orders";
 import { pageHomologationOrders } from "./commercial-homologation";
 import { exportHomologationExpenses, listHomologationExpenses } from "./finance-homologation";
-import { linkHomologationWorks, listHomologationWorks } from "./obras-homologation";
+import {
+  linkHomologationWorks, listHomologationWorks, getHomologationWorkModal, linkHomologationExpense,
+  saveHomologationWorkFinance, saveHomologationWorkEntry, deleteHomologationWorkEntry, saveHomologationWorkAllocations,
+  clearHomologationWorkData,
+} from "./obras-homologation";
 import { createCommercialActivity, deleteCommercialActivity, listCommercialActivities, updateCommercialActivity } from "./commercial-activities";
 import { createCommercialOrder, deleteCommercialOrder, getCommercialOrder, listCommercialOrderEvents, registerCommercialContact, updateCommercialOrder } from "./commercial-order-operations";
 import { licitacaoItensSchema } from "../shared/licitacao-itens";
@@ -974,11 +978,11 @@ export const appRouter = router({
 
     modal: protectedProcedure
       .input(z.object({ pedidoObraId: z.number().int().positive() }))
-      .query(({ input }) => db.getPedidoObraModalData(input.pedidoObraId)),
+      .query(async ({ input }) => isCommercialHomologation() ? getHomologationWorkModal(input.pedidoObraId) : await db.getPedidoObraModalData(input.pedidoObraId)),
 
     saveFinanceiro: protectedProcedure
       .input(pedidoObraFinanceiroSchema)
-      .mutation(({ input }) => db.savePedidoObraFinanceiro(input)),
+      .mutation(async ({ input }) => isCommercialHomologation() ? saveHomologationWorkFinance(input) : await db.savePedidoObraFinanceiro(input)),
 
     clearFinanceiro: protectedProcedure
       .input(
@@ -987,22 +991,21 @@ export const appRouter = router({
           pedidoNum: z.string().min(1),
         })
       )
-      .mutation(({ input }) =>
-        db.clearPedidoObraFinanceiro(input.pedidoObraId, input.pedidoNum)
+      .mutation(async ({ input }) =>
+        isCommercialHomologation() ? clearHomologationWorkData(input.pedidoObraId, "obras_financeiro")
+          : await db.clearPedidoObraFinanceiro(input.pedidoObraId, input.pedidoNum)
       ),
 
     createReceita: protectedProcedure
       .input(pedidoObraReceitaSchema)
-      .mutation(({ input, ctx }) =>
-        db.createPedidoObraReceita({
-          ...input,
-          criadoPor: ctx.user?.name || "Sistema",
-        })
-      ),
+      .mutation(async ({ input, ctx }) => {
+        const data = { ...input, criadoPor: ctx.user?.name || "Sistema" };
+        return isCommercialHomologation() ? saveHomologationWorkEntry("RECEBER", data) : await db.createPedidoObraReceita(data);
+      }),
 
     updateReceita: protectedProcedure
       .input(pedidoObraReceitaUpdateSchema)
-      .mutation(({ input }) => db.updatePedidoObraReceita(input)),
+      .mutation(async ({ input }) => isCommercialHomologation() ? saveHomologationWorkEntry("RECEBER", input) : await db.updatePedidoObraReceita(input)),
 
     deleteReceita: protectedProcedure
       .input(
@@ -1011,18 +1014,16 @@ export const appRouter = router({
           pedidoObraId: z.number().int().positive(),
         })
       )
-      .mutation(({ input }) =>
-        db.deletePedidoObraReceita(input.id, input.pedidoObraId)
+      .mutation(async ({ input }) =>
+        isCommercialHomologation() ? deleteHomologationWorkEntry("RECEBER", input.id, input.pedidoObraId) : await db.deletePedidoObraReceita(input.id, input.pedidoObraId)
       ),
 
     saveResultadoAlocacoes: protectedProcedure
       .input(pedidoObraResultadoAlocacoesSchema)
-      .mutation(({ input, ctx }) =>
-        db.savePedidoObraResultadoAlocacoes({
-          ...input,
-          criadoPor: ctx.user?.name || "Sistema",
-        })
-      ),
+      .mutation(async ({ input, ctx }) => {
+        const data = { ...input, criadoPor: ctx.user?.name || "Sistema" };
+        return isCommercialHomologation() ? saveHomologationWorkAllocations(data) : await db.savePedidoObraResultadoAlocacoes(data);
+      }),
 
     resetResultadoAlocacoes: protectedProcedure
       .input(
@@ -1030,22 +1031,21 @@ export const appRouter = router({
           pedidoObraId: z.number().int().positive(),
         })
       )
-      .mutation(({ input }) =>
-        db.resetPedidoObraResultadoAlocacoes(input.pedidoObraId)
+      .mutation(async ({ input }) =>
+        isCommercialHomologation() ? clearHomologationWorkData(input.pedidoObraId, "obras_alocacoes")
+          : await db.resetPedidoObraResultadoAlocacoes(input.pedidoObraId)
       ),
 
     createDespesaManual: protectedProcedure
       .input(pedidoObraDespesaBaseSchema.and(pedidoObraDespesaFieldsSchema))
-      .mutation(({ input, ctx }) =>
-        db.createPedidoObraDespesaManual({
-          ...input,
-          criadoPor: ctx.user?.name || "Sistema",
-        })
-      ),
+      .mutation(async ({ input, ctx }) => {
+        const data = { ...input, criadoPor: ctx.user?.name || "Sistema" };
+        return isCommercialHomologation() ? saveHomologationWorkEntry("PAGAR", data) : await db.createPedidoObraDespesaManual(data);
+      }),
 
     updateDespesa: protectedProcedure
       .input(pedidoObraDespesaUpdateSchema)
-      .mutation(({ input }) => db.updatePedidoObraDespesa(input)),
+      .mutation(async ({ input }) => isCommercialHomologation() ? saveHomologationWorkEntry("PAGAR", input) : await db.updatePedidoObraDespesa(input)),
 
     deleteDespesa: protectedProcedure
       .input(
@@ -1054,8 +1054,8 @@ export const appRouter = router({
           pedidoObraId: z.number().int().positive(),
         })
       )
-      .mutation(({ input }) =>
-        db.deletePedidoObraDespesa(input.id, input.pedidoObraId)
+      .mutation(async ({ input }) =>
+        isCommercialHomologation() ? deleteHomologationWorkEntry("PAGAR", input.id, input.pedidoObraId) : await db.deletePedidoObraDespesa(input.id, input.pedidoObraId)
       ),
 
     despesasDisponiveis: protectedProcedure
@@ -1068,22 +1068,20 @@ export const appRouter = router({
           pageSize: z.number().int().min(10).max(100).optional(),
         })
       )
-      .query(({ input }) => db.listDespesasTabelaGeralDisponiveis(input)),
+      .query(async ({ input }) => isCommercialHomologation() ? listHomologationExpenses({ ...input, somenteNaoVinculados: true }) : await db.listDespesasTabelaGeralDisponiveis(input)),
 
     vincularDespesa: protectedProcedure
       .input(
         pedidoObraDespesaBaseSchema.and(
           z.object({
-            despesaTabelaGeralId: z.number().int().positive(),
+            despesaTabelaGeralId: z.union([z.number().int().safe().positive(), z.string().regex(/^[0-9]{1,19}$/)]),
           })
         )
       )
-      .mutation(({ input, ctx }) =>
-        db.vincularDespesaTabelaGeralAoPedidoObra({
-          ...input,
-          criadoPor: ctx.user?.name || "Sistema",
-        })
-      ),
+      .mutation(async ({ input, ctx }) => {
+        const data = { ...input, criadoPor: ctx.user?.name || "Sistema" };
+        return isCommercialHomologation() ? linkHomologationExpense(data) : await db.vincularDespesaTabelaGeralAoPedidoObra({ ...data, despesaTabelaGeralId: Number(data.despesaTabelaGeralId) });
+      }),
 
     vincularSaidasAutomaticas: protectedProcedure.mutation(({ ctx }) =>
       isCommercialHomologation() ? linkHomologationWorks(ctx.user?.name || "Sistema")
