@@ -1,8 +1,22 @@
 import { access, mkdir, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { getHomologationPool, isCommercialHomologation } from "./commercial-homologation";
 
 export const LICITACOES_DOCUMENTOS_ROOT = process.env.LICITACOES_DOCUMENTOS_ROOT
   || "\\\\SERVIDOR\\Dados\\Minasfalto_Licitacoes";
+
+function documentKey(absolutePath: string) {
+  return path.win32.relative(LICITACOES_DOCUMENTOS_ROOT, absolutePath).replaceAll("\\", "/").toLowerCase();
+}
+
+async function insertDocument(target: string, content: Buffer | null) {
+  const { rowCount } = await getHomologationPool().query(
+    `INSERT INTO licitacoes_app.documentos (caminho,pai,nome,conteudo)
+     SELECT $1,caminho,$3,$4 FROM licitacoes_app.documentos WHERE caminho=$2 AND conteudo IS NULL`,
+    [documentKey(target), documentKey(path.win32.dirname(target)), path.win32.basename(target), content],
+  );
+  if (!rowCount) throw new Error("Pasta de destino não encontrada.");
+}
 
 const MAX_DOCUMENT_SIZE = 25 * 1024 * 1024;
 const INVALID_WINDOWS_NAME = /[<>:"/\\|?*\u0000-\u001f]/;
@@ -82,6 +96,33 @@ function mimeTypeFor(name: string) {
 
 export async function ensureLicitacaoDocumentFolder(value: string) {
   const folderPath = validateLicitacaoDocumentPath(value);
+  if (isCommercialHomologation()) {
+    const parts = path.win32.relative(LICITACOES_DOCUMENTOS_ROOT, folderPath).split("\\").filter(Boolean);
+    const client = await getHomologationPool().connect();
+    try {
+      await client.query("BEGIN");
+      let current = LICITACOES_DOCUMENTOS_ROOT;
+      let parent: string | null = null;
+      for (const name of ["", ...parts]) {
+        current = path.win32.join(current, name);
+        const key = documentKey(current);
+        await client.query(
+          "INSERT INTO licitacoes_app.documentos (caminho,pai,nome) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING",
+          [key, parent, name],
+        );
+        const { rows } = await client.query("SELECT 1 FROM licitacoes_app.documentos WHERE caminho=$1 AND conteudo IS NULL", [key]);
+        if (!rows.length) throw new Error("O caminho da pasta já está ocupado por um arquivo.");
+        parent = key;
+      }
+      await client.query("COMMIT");
+      return folderPath;
+    } catch (error) {
+      await client.query("ROLLBACK");
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
   await mkdir(folderPath, { recursive: true });
   await access(folderPath);
   return folderPath;
@@ -89,6 +130,23 @@ export async function ensureLicitacaoDocumentFolder(value: string) {
 
 export async function inspectLicitacaoDocumentFolder(value: string, relativePath = "") {
   const resolved = resolveWithinLicitacao(value, relativePath);
+  if (isCommercialHomologation()) {
+    const key = documentKey(resolved.targetPath);
+    const { rows } = await getHomologationPool().query<{ name: string; type: "folder" | "file"; size: number | null; modifiedAt: Date }>(
+      `SELECT e.nome AS name, CASE WHEN e.conteudo IS NULL THEN 'folder' ELSE 'file' END AS type,
+              octet_length(e.conteudo) AS size, e.atualizado_em AS "modifiedAt"
+       FROM licitacoes_app.documentos p LEFT JOIN licitacoes_app.documentos e ON e.pai=p.caminho
+       WHERE p.caminho=$1 AND p.conteudo IS NULL ORDER BY e.conteudo IS NOT NULL, lower(e.nome)`, [key],
+    );
+    const currentRelative = relativeFromBase(resolved.basePath, resolved.targetPath);
+    return {
+      path: resolved.targetPath,
+      relativePath: currentRelative,
+      parentPath: currentRelative ? relativeFromBase(resolved.basePath, path.win32.dirname(resolved.targetPath)) : null,
+      exists: rows.length > 0,
+      entries: rows.filter(row => row.name !== null).map(row => ({ ...row, modifiedAt: row.modifiedAt.toISOString() })),
+    };
+  }
   try {
     await access(resolved.targetPath);
   } catch {
@@ -121,7 +179,8 @@ export async function inspectLicitacaoDocumentFolder(value: string, relativePath
 
 export async function createLicitacaoDocumentFolder(base: string, relativePath: string, name: string) {
   const resolved = resolveWithinLicitacao(base, relativePath, name);
-  await mkdir(resolved.targetPath, { recursive: false });
+  if (isCommercialHomologation()) await insertDocument(resolved.targetPath, null);
+  else await mkdir(resolved.targetPath, { recursive: false });
   return { success: true };
 }
 
@@ -130,12 +189,21 @@ export async function uploadLicitacaoDocument(base: string, relativePath: string
   const content = Buffer.from(base64, "base64");
   if (!content.length) throw new Error("O arquivo está vazio.");
   if (content.length > MAX_DOCUMENT_SIZE) throw new Error("O arquivo excede o limite de 25 MB.");
-  await writeFile(resolved.targetPath, content, { flag: "wx" });
+  if (isCommercialHomologation()) await insertDocument(resolved.targetPath, content);
+  else await writeFile(resolved.targetPath, content, { flag: "wx" });
   return { success: true };
 }
 
 export async function downloadLicitacaoDocument(base: string, relativePath: string, name: string) {
   const resolved = resolveWithinLicitacao(base, relativePath, name);
+  if (isCommercialHomologation()) {
+    const { rows: [file] } = await getHomologationPool().query<{ conteudo: Buffer }>(
+      "SELECT conteudo FROM licitacoes_app.documentos WHERE caminho=$1 AND conteudo IS NOT NULL",
+      [documentKey(resolved.targetPath)],
+    );
+    if (!file) throw new Error("Arquivo não encontrado.");
+    return { name, mimeType: mimeTypeFor(name), base64: file.conteudo.toString("base64") };
+  }
   const fileStats = await stat(resolved.targetPath);
   if (!fileStats.isFile()) throw new Error("O item selecionado não é um arquivo.");
   if (fileStats.size > MAX_DOCUMENT_SIZE) throw new Error("O arquivo excede o limite de download de 25 MB.");
@@ -146,12 +214,30 @@ export async function downloadLicitacaoDocument(base: string, relativePath: stri
 export async function renameLicitacaoDocument(base: string, relativePath: string, oldName: string, newName: string) {
   const source = resolveWithinLicitacao(base, relativePath, oldName);
   const destination = resolveWithinLicitacao(base, relativePath, newName);
-  await rename(source.targetPath, destination.targetPath);
+  if (isCommercialHomologation()) {
+    const { rowCount } = await getHomologationPool().query(
+      `WITH RECURSIVE itens AS (
+        SELECT caminho FROM licitacoes_app.documentos WHERE caminho=$1
+        UNION ALL SELECT d.caminho FROM licitacoes_app.documentos d JOIN itens i ON d.pai=i.caminho
+      )
+      UPDATE licitacoes_app.documentos d
+      SET caminho=$2 || substr(d.caminho, length($1)+1), nome=CASE WHEN d.caminho=$1 THEN $3 ELSE d.nome END,
+          atualizado_em=now()
+      FROM itens i WHERE d.caminho=i.caminho`,
+      [documentKey(source.targetPath), documentKey(destination.targetPath), path.win32.basename(destination.targetPath)],
+    );
+    if (!rowCount) throw new Error("Item não encontrado.");
+  } else await rename(source.targetPath, destination.targetPath);
   return { success: true };
 }
 
 export async function deleteLicitacaoDocument(base: string, relativePath: string, name: string) {
   const resolved = resolveWithinLicitacao(base, relativePath, name);
-  await rm(resolved.targetPath, { recursive: true, force: false });
+  if (isCommercialHomologation()) {
+    const { rowCount } = await getHomologationPool().query(
+      "DELETE FROM licitacoes_app.documentos WHERE caminho=$1", [documentKey(resolved.targetPath)],
+    );
+    if (!rowCount) throw new Error("Item não encontrado.");
+  } else await rm(resolved.targetPath, { recursive: true, force: false });
   return { success: true };
 }

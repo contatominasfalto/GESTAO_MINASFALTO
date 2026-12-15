@@ -4,6 +4,8 @@ import { eq, and, or, like, desc, asc, isNull, isNotNull, count, sql, type SQLWr
 import { drizzle } from "drizzle-orm/mysql2";
 import mysql from "mysql2/promise";
 import { Client, type ClientConfig } from "pg";
+import { getLicitacaoPostgresTransaction, licitacaoPostgres, type LicitacaoPool } from "./licitacao-postgres";
+import { isCommercialHomologation, listHomologationOrders } from "./commercial-homologation";
 import {
   InsertUser,
   users,
@@ -2747,6 +2749,29 @@ export async function ensureLicitacaoAdesoesSchema(pool: mysql.Pool) {
   await _licitacaoAdesoesSchemaPromise;
 }
 
+async function getLicitacaoPool(): Promise<LicitacaoPool> {
+  return isCommercialHomologation() ? licitacaoPostgres : ensureMysqlPool();
+}
+
+async function prepareLicitacaoSchema(pool: LicitacaoPool, area: "pregao" | "adesoes") {
+  if (isCommercialHomologation()) return;
+  if (area === "pregao") await ensureLicitacaoPregaoAlertSchema(pool as mysql.Pool);
+  else await ensureLicitacaoAdesoesSchema(pool as mysql.Pool);
+}
+
+function insertLicitacaoOptionSql(table: "licitacao_status" | "licitacao_vendedores") {
+  return isCommercialHomologation()
+    ? `INSERT INTO ${table} (nome) VALUES (?) ON CONFLICT DO NOTHING`
+    : `INSERT IGNORE INTO ${table} (nome) VALUES (?)`;
+}
+
+function licitacaoDateSql(column: string) {
+  return isCommercialHomologation()
+    ? `CASE WHEN ${column} ~ '^[0-9]{2}/[0-9]{2}/[0-9]{4}$' THEN to_date(${column}, 'DD/MM/YYYY')
+            WHEN ${column} ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' THEN to_date(${column}, 'YYYY-MM-DD') END`
+    : `STR_TO_DATE(${column}, IF(${column} LIKE '%/%', '%d/%m/%Y', '%Y-%m-%d'))`;
+}
+
 function getLicitacaoPotencial(kmDistancia: unknown) {
   const km = Number(kmDistancia) || 0;
   if (km <= 0) return "";
@@ -2767,7 +2792,7 @@ function normalizeMoney(value: unknown) {
 }
 
 export async function listLicitacaoOpcoes() {
-  const pool = await ensureMysqlPool();
+  const pool = await getLicitacaoPool();
   const [status] = await pool.query<mysql.RowDataPacket[]>("SELECT * FROM licitacao_status ORDER BY nome");
   const [plataformas] = await pool.query<mysql.RowDataPacket[]>("SELECT * FROM licitacao_plataformas ORDER BY nome");
   const [vendedores] = await pool.query<mysql.RowDataPacket[]>("SELECT * FROM licitacao_vendedores ORDER BY nome");
@@ -2775,74 +2800,74 @@ export async function listLicitacaoOpcoes() {
 }
 
 export async function listLicitacaoStatus() {
-  const pool = await ensureMysqlPool();
+  const pool = await getLicitacaoPool();
   const [rows] = await pool.query<mysql.RowDataPacket[]>("SELECT * FROM licitacao_status ORDER BY nome");
   return rows;
 }
 
 export async function createLicitacaoStatus(data: { nome: string }) {
-  const pool = await ensureMysqlPool();
+  const pool = await getLicitacaoPool();
   const nome = data.nome.trim();
-  await pool.query("INSERT IGNORE INTO licitacao_status (nome) VALUES (?)", [nome]);
+  await pool.query(insertLicitacaoOptionSql("licitacao_status"), [nome]);
   return listLicitacaoStatus();
 }
 
 export async function updateLicitacaoStatus(id: number, data: { nome: string }) {
-  const pool = await ensureMysqlPool();
+  const pool = await getLicitacaoPool();
   await pool.query("UPDATE licitacao_status SET nome = ? WHERE id = ?", [data.nome.trim(), id]);
   return listLicitacaoStatus();
 }
 
 export async function deleteLicitacaoStatus(id: number) {
-  const pool = await ensureMysqlPool();
+  const pool = await getLicitacaoPool();
   await pool.query("DELETE FROM licitacao_status WHERE id = ?", [id]);
   return listLicitacaoStatus();
 }
 
 export async function listLicitacaoPlataformas() {
-  const pool = await ensureMysqlPool();
+  const pool = await getLicitacaoPool();
   const [rows] = await pool.query<mysql.RowDataPacket[]>("SELECT * FROM licitacao_plataformas ORDER BY nome");
   return rows;
 }
 
 export async function createLicitacaoPlataforma(data: { nome: string; link?: string }) {
-  const pool = await ensureMysqlPool();
+  const pool = await getLicitacaoPool();
   await pool.query("INSERT INTO licitacao_plataformas (nome, link) VALUES (?, ?)", [data.nome.trim(), data.link || ""]);
   return listLicitacaoPlataformas();
 }
 
 export async function updateLicitacaoPlataforma(id: number, data: { nome: string; link?: string }) {
-  const pool = await ensureMysqlPool();
+  const pool = await getLicitacaoPool();
   await pool.query("UPDATE licitacao_plataformas SET nome = ?, link = ? WHERE id = ?", [data.nome.trim(), data.link || "", id]);
   return listLicitacaoPlataformas();
 }
 
 export async function deleteLicitacaoPlataforma(id: number) {
-  const pool = await ensureMysqlPool();
+  const pool = await getLicitacaoPool();
   await pool.query("DELETE FROM licitacao_plataformas WHERE id = ?", [id]);
   return listLicitacaoPlataformas();
 }
 
 export async function listLicitacaoVendedores() {
-  const pool = await ensureMysqlPool();
+  const pool = await getLicitacaoPool();
   const [rows] = await pool.query<mysql.RowDataPacket[]>("SELECT * FROM licitacao_vendedores ORDER BY nome");
   return rows;
 }
 
 export async function createLicitacaoVendedor(data: { nome: string }) {
-  const pool = await ensureMysqlPool();
-  await pool.query("INSERT IGNORE INTO licitacao_vendedores (nome) VALUES (?)", [data.nome.trim()]);
+  const pool = await getLicitacaoPool();
+  await pool.query(insertLicitacaoOptionSql("licitacao_vendedores"), [data.nome.trim()]);
   return listLicitacaoVendedores();
 }
 
 export async function updateLicitacaoVendedor(id: number, data: { nome: string }) {
-  const pool = await ensureMysqlPool();
+  const pool = await getLicitacaoPool();
   await pool.query("UPDATE licitacao_vendedores SET nome = ? WHERE id = ?", [data.nome.trim(), id]);
   return listLicitacaoVendedores();
 }
 
 export async function deleteLicitacaoVendedor(id: number) {
-  const pool = await ensureMysqlPool();
+  const pool = await getLicitacaoPool();
   await pool.query("DELETE FROM licitacao_vendedores WHERE id = ?", [id]);
   return listLicitacaoVendedores();
 }
@@ -2874,8 +2899,8 @@ export type LicitacaoInput = {
 };
 
 export async function listLicitacoes(filters?: { search?: string; adjudicadas?: boolean }) {
-  const pool = await ensureMysqlPool();
-  await ensureLicitacaoPregaoAlertSchema(pool);
+  const pool = await getLicitacaoPool();
+  await prepareLicitacaoSchema(pool, "pregao");
   const where: string[] = [];
   const params: unknown[] = [];
   const adjucadoCondition = "(LOWER(l.status) LIKE 'adjucado%' OR LOWER(l.status) LIKE 'adjudicado%')";
@@ -2886,7 +2911,9 @@ export async function listLicitacoes(filters?: { search?: string; adjudicadas?: 
   }
   if (filters?.search?.trim()) {
     const likeValue = `%${filters.search.trim()}%`;
-    where.push("(l.orgao LIKE ? OR l.cidade LIKE ? OR l.status LIKE ? OR l.item LIKE ? OR l.tipo LIKE ? OR l.regiao LIKE ? OR pl.nome LIKE ? OR pl.link LIKE ?)");
+    const likeOperator = isCommercialHomologation() ? "ILIKE" : "LIKE";
+    const fields = ["l.orgao", "l.cidade", "l.status", "l.item", "l.tipo", "l.regiao", "pl.nome", "pl.link"];
+    where.push(`(${fields.map(field => `${field} ${likeOperator} ?`).join(" OR ")})`);
     params.push(likeValue, likeValue, likeValue, likeValue, likeValue, likeValue, likeValue, likeValue);
   }
   const sql = `
@@ -2900,7 +2927,7 @@ export async function listLicitacoes(filters?: { search?: string; adjudicadas?: 
     LEFT JOIN licitacao_pedidos_crti p ON p.licitacaoId = l.id
     LEFT JOIN licitacao_plataformas pl ON pl.id = l.plataformaId
     ${where.length ? `WHERE ${where.join(" AND ")}` : ""}
-    GROUP BY l.id
+    GROUP BY l.id, pl.id
     ORDER BY l.data DESC, l.id DESC
   `;
   const [rows] = await pool.query<mysql.RowDataPacket[]>(sql, params);
@@ -2911,8 +2938,8 @@ export async function listLicitacoes(filters?: { search?: string; adjudicadas?: 
 }
 
 export async function listLicitacaoAlertasPregao() {
-  const pool = await ensureMysqlPool();
-  await ensureLicitacaoPregaoAlertSchema(pool);
+  const pool = await getLicitacaoPool();
+  await prepareLicitacaoSchema(pool, "pregao");
   const [rows] = await pool.query<mysql.RowDataPacket[]>(`
     SELECT id, data, horaInicioDisputa, orgao, cidade, item, plataformaId
     FROM licitacoes
@@ -2930,11 +2957,11 @@ export async function listLicitacaoReport(
   type: LicitacaoReportType,
   filters: { inicio?: string; fim?: string } = {},
 ) {
-  const pool = await ensureMysqlPool();
-  await ensureLicitacaoAdesoesSchema(pool);
+  const pool = await getLicitacaoPool();
+  await prepareLicitacaoSchema(pool, "adesoes");
   const conditions: string[] = [];
   const params: unknown[] = [];
-  const licitacaoDate = "STR_TO_DATE(l.data, IF(l.data LIKE '%/%', '%d/%m/%Y', '%Y-%m-%d'))";
+  const licitacaoDate = licitacaoDateSql("l.data");
   if (filters.inicio) {
     conditions.push(`${licitacaoDate} >= ?`);
     params.push(filters.inicio);
@@ -2996,11 +3023,11 @@ export async function listLicitacaoReport(
 }
 
 export async function listLicitacaoAdesaoReportDetails(filters: { inicio?: string; fim?: string } = {}) {
-  const pool = await ensureMysqlPool();
-  await ensureLicitacaoAdesoesSchema(pool);
+  const pool = await getLicitacaoPool();
+  await prepareLicitacaoSchema(pool, "adesoes");
   const conditions: string[] = [];
   const params: unknown[] = [];
-  const licitacaoDate = "STR_TO_DATE(l.data, IF(l.data LIKE '%/%', '%d/%m/%Y', '%Y-%m-%d'))";
+  const licitacaoDate = licitacaoDateSql("l.data");
   if (filters.inicio) {
     conditions.push(`${licitacaoDate} >= ?`);
     params.push(filters.inicio);
@@ -3027,7 +3054,7 @@ export async function listLicitacaoAdesaoReportDetails(filters: { inicio?: strin
     ) ap ON ap.adesaoId = ad.id
     ${where}
     ORDER BY vendedor ASC,
-      STR_TO_DATE(ad.dataAdesao, IF(ad.dataAdesao LIKE '%/%', '%d/%m/%Y', '%Y-%m-%d')) DESC,
+      ${licitacaoDateSql("ad.dataAdesao")} DESC,
       ad.id DESC
   `, params);
   return rows.map((row) => ({
@@ -3045,11 +3072,11 @@ export async function listLicitacaoAdesaoReportDetails(filters: { inicio?: strin
 }
 
 export async function listLicitacaoReportDetails(filters: { inicio?: string; fim?: string } = {}) {
-  const pool = await ensureMysqlPool();
-  await ensureLicitacaoAdesoesSchema(pool);
+  const pool = await getLicitacaoPool();
+  await prepareLicitacaoSchema(pool, "adesoes");
   const conditions: string[] = [];
   const params: unknown[] = [];
-  const licitacaoDate = "STR_TO_DATE(l.data, IF(l.data LIKE '%/%', '%d/%m/%Y', '%Y-%m-%d'))";
+  const licitacaoDate = licitacaoDateSql("l.data");
   if (filters.inicio) { conditions.push(`${licitacaoDate} >= ?`); params.push(filters.inicio); }
   if (filters.fim) { conditions.push(`${licitacaoDate} <= ?`); params.push(filters.fim); }
   const where = conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";
@@ -3082,8 +3109,8 @@ export async function listLicitacaoReportDetails(filters: { inicio?: string; fim
 export async function createLicitacao(data: LicitacaoInput & { criadoPor?: string }) {
   const resumo = data.itens ? resumirLicitacaoItens(data.itens) : null;
   if (resumo) data = { ...data, ...resumo } as typeof data;
-  const pool = await ensureMysqlPool();
-  await ensureLicitacaoPregaoAlertSchema(pool);
+  const pool = await getLicitacaoPool();
+  await prepareLicitacaoSchema(pool, "pregao");
   const status = normalizeLicitacaoStatus(data.status);
   const potencial = getLicitacaoPotencial(data.kmDistancia);
   const [result] = await pool.query<mysql.ResultSetHeader>(
@@ -3091,7 +3118,8 @@ export async function createLicitacao(data: LicitacaoInput & { criadoPor?: strin
       data, orgao, cidade, status, plataformaId, horaInicioDisputa, alertaPregao, observacoesGerais, pastaDocumentos, item, tipo, qtdeSc, valorUnit,
       lanceLimite, valorAdjudicado, qtdeTn, valorInicialContrato, kmDistancia,
       potencialCliente, regiao, statusContrato, ataVendedorId, ataVendedorNome, criadoPor, itensJson
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ${isCommercialHomologation() ? "RETURNING id" : ""}`,
     [
       data.data || "",
       data.orgao.trim(),
@@ -3126,8 +3154,8 @@ export async function createLicitacao(data: LicitacaoInput & { criadoPor?: strin
 export async function updateLicitacao(id: number, data: LicitacaoInput) {
   // Sem edição explícita dos itens, preservar todos os valores históricos.
   const resumo = data.itens ? resumirLicitacaoItens(data.itens) : null;
-  const pool = await ensureMysqlPool();
-  await ensureLicitacaoPregaoAlertSchema(pool);
+  const pool = await getLicitacaoPool();
+  await prepareLicitacaoSchema(pool, "pregao");
   const status = normalizeLicitacaoStatus(data.status);
   await pool.query(
     `UPDATE licitacoes SET
@@ -3182,8 +3210,8 @@ export async function updateLicitacao(id: number, data: LicitacaoInput) {
 }
 
 export async function getLicitacaoDocumentPath(id: number) {
-  const pool = await ensureMysqlPool();
-  await ensureLicitacaoPregaoAlertSchema(pool);
+  const pool = await getLicitacaoPool();
+  await prepareLicitacaoSchema(pool, "pregao");
   const [rows] = await pool.query<mysql.RowDataPacket[]>(
     "SELECT pastaDocumentos FROM licitacoes WHERE id = ? LIMIT 1",
     [id],
@@ -3193,8 +3221,8 @@ export async function getLicitacaoDocumentPath(id: number) {
 }
 
 export async function deleteLicitacao(id: number) {
-  const pool = await ensureMysqlPool();
-  await ensureLicitacaoAdesoesSchema(pool);
+  const pool = await getLicitacaoPool();
+  await prepareLicitacaoSchema(pool, "adesoes");
   const connection = await pool.getConnection();
   try {
     await connection.beginTransaction();
@@ -3214,8 +3242,8 @@ export async function deleteLicitacao(id: number) {
 }
 
 export async function getLicitacaoAta(licitacaoId: number) {
-  const pool = await ensureMysqlPool();
-  await ensureLicitacaoAdesoesSchema(pool);
+  const pool = await getLicitacaoPool();
+  await prepareLicitacaoSchema(pool, "adesoes");
   const [rows] = await pool.query<mysql.RowDataPacket[]>("SELECT * FROM licitacao_atas WHERE licitacaoId = ? LIMIT 1", [licitacaoId]);
   if (rows[0]) return rows[0];
 
@@ -3242,23 +3270,22 @@ export async function getLicitacaoAta(licitacaoId: number) {
 }
 
 export async function listLicitacaoAtasVencendo() {
-  const pool = await ensureMysqlPool();
-  await ensureLicitacaoAdesoesSchema(pool);
+  const pool = await getLicitacaoPool();
+  await prepareLicitacaoSchema(pool, "adesoes");
+  const validade = licitacaoDateSql("a.validadeAta");
+  const postgres = isCommercialHomologation();
+  const hoje = postgres ? "(now() AT TIME ZONE 'America/Sao_Paulo')::date" : "CURDATE()";
   const [rows] = await pool.query<mysql.RowDataPacket[]>(
     `SELECT
       a.licitacaoId,
       l.orgao,
       l.cidade,
       a.validadeAta,
-      DATEDIFF(
-        COALESCE(STR_TO_DATE(a.validadeAta, '%Y-%m-%d'), STR_TO_DATE(a.validadeAta, '%d/%m/%Y')),
-        CURDATE()
-      ) AS diasParaVencer
+      ${postgres ? `(${validade}) - ${hoje}` : `DATEDIFF(${validade}, ${hoje})`} AS diasParaVencer
     FROM licitacao_atas a
     INNER JOIN licitacoes l ON l.id = a.licitacaoId
     WHERE a.alertaVencimento = true
-      AND COALESCE(STR_TO_DATE(a.validadeAta, '%Y-%m-%d'), STR_TO_DATE(a.validadeAta, '%d/%m/%Y'))
-        BETWEEN CURDATE() AND DATE_ADD(CURDATE(), INTERVAL 30 DAY)
+      AND ${validade} BETWEEN ${hoje} AND ${postgres ? `${hoje} + 30` : "DATE_ADD(CURDATE(), INTERVAL 30 DAY)"}
     ORDER BY diasParaVencer ASC, l.orgao ASC`,
   );
   return rows;
@@ -3273,8 +3300,8 @@ export async function saveLicitacaoAta(data: {
   observacoes?: string;
   alertaVencimento?: boolean;
 }) {
-  const pool = await ensureMysqlPool();
-  await ensureLicitacaoAdesoesSchema(pool);
+  const pool = await getLicitacaoPool();
+  await prepareLicitacaoSchema(pool, "adesoes");
   const quantidadeOriginal = normalizeMoney(data.quantidadeOriginal);
   const limiteIndividual = quantidadeOriginal * 0.5;
   const limiteColetivo = quantidadeOriginal * 2;
@@ -3334,10 +3361,21 @@ export async function saveLicitacaoAta(data: {
 }
 
 export async function buscarPedidoCrtiLicitacao(pedidoCrti: string) {
-  const pool = await ensureMysqlPool();
   const codigo = String(pedidoCrti || "").trim();
   if (!codigo) return null;
 
+  if (isCommercialHomologation()) {
+    const [pedido] = await listHomologationOrders(undefined, codigo, getLicitacaoPostgresTransaction());
+    if (!pedido?.importado) return null;
+    const sacos = Number(pedido.qtdeTapFacil) || 0;
+    const toneladas = Number(pedido.qtdeGranel) || 0;
+    if (sacos > 0 && toneladas > 0) {
+      throw new Error("O pedido CRTI tem sacos e toneladas. Confira a unidade antes de vinculá-lo.");
+    }
+    return { ...pedido, qtde: sacos || toneladas };
+  }
+
+  const pool = await getLicitacaoPool();
   try {
     const crtiPedido = await withCrtiLicitacaoClient(async (client) => {
       const table = quoteCrtiIdentifierPath(process.env.CRTI_TABLE_APROVADOS || "public.pedidos_venda_material");
@@ -3417,8 +3455,8 @@ async function hydratePedidoCrtiLicitacao(data: {
   };
 }
 
-async function assertPedidoCrtiDisponivel(pool: mysql.Pool, pedidoCrti: string, currentId?: number, currentAdesaoId?: number) {
-  await ensureLicitacaoAdesoesSchema(pool);
+async function assertPedidoCrtiDisponivel(pool: LicitacaoPool, pedidoCrti: string, currentId?: number, currentAdesaoId?: number) {
+  await prepareLicitacaoSchema(pool, "adesoes");
   const codigo = String(pedidoCrti || "").trim();
   const [rows] = await pool.query<mysql.RowDataPacket[]>(
     `SELECT
@@ -3430,15 +3468,15 @@ async function assertPedidoCrtiDisponivel(pool: mysql.Pool, pedidoCrti: string, 
       SELECT lp.id, lp.licitacaoId, l.orgao, l.cidade
       FROM licitacao_pedidos_crti lp
       LEFT JOIN licitacoes l ON l.id = lp.licitacaoId
-      WHERE TRIM(CAST(lp.pedidoCrti AS CHAR)) = ?
-        AND (? IS NULL OR lp.id <> ?)
+      WHERE TRIM(lp.pedidoCrti) = ?
+        AND (COALESCE(?, 0) = 0 OR lp.id <> ?)
       UNION ALL
       SELECT lap.id, lap.licitacaoId, la.orgaoAderente AS orgao, l.cidade
       FROM licitacao_adesao_pedidos_crti lap
       LEFT JOIN licitacao_adesoes la ON la.id = lap.adesaoId
       LEFT JOIN licitacoes l ON l.id = lap.licitacaoId
-      WHERE TRIM(CAST(lap.pedidoCrti AS CHAR)) = ?
-        AND (? IS NULL OR lap.id <> ?)
+      WHERE TRIM(lap.pedidoCrti) = ?
+        AND (COALESCE(?, 0) = 0 OR lap.id <> ?)
     ) vinculo
     LIMIT 1`,
     [codigo, currentId || null, currentId || null, codigo, currentAdesaoId || null, currentAdesaoId || null],
@@ -3466,8 +3504,8 @@ type LicitacaoAdesaoInput = {
 };
 
 export async function listLicitacaoAdesoes(licitacaoId: number) {
-  const pool = await ensureMysqlPool();
-  await ensureLicitacaoAdesoesSchema(pool);
+  const pool = await getLicitacaoPool();
+  await prepareLicitacaoSchema(pool, "adesoes");
   const [ataRows] = await pool.query<mysql.RowDataPacket[]>(
     `SELECT
       COALESCE(a.limiteIndividual, l.qtdeSc * 0.5) AS limiteIndividual,
@@ -3506,8 +3544,8 @@ export async function listLicitacaoAdesoes(licitacaoId: number) {
   };
 }
 
-async function prepareLicitacaoAdesao(pool: mysql.Pool, data: LicitacaoAdesaoInput, currentId?: number) {
-  await ensureLicitacaoAdesoesSchema(pool);
+async function prepareLicitacaoAdesao(pool: LicitacaoPool, data: LicitacaoAdesaoInput, currentId?: number) {
+  await prepareLicitacaoSchema(pool, "adesoes");
   const [ataRows] = await pool.query<mysql.RowDataPacket[]>(
     `SELECT
       COALESCE(a.limiteIndividual, l.qtdeSc * 0.5) AS limiteIndividual,
@@ -3528,7 +3566,7 @@ async function prepareLicitacaoAdesao(pool: mysql.Pool, data: LicitacaoAdesaoInp
   }
 
   const [totalRows] = await pool.query<mysql.RowDataPacket[]>(
-    "SELECT COALESCE(SUM(quantidade), 0) AS quantidade FROM licitacao_adesoes WHERE licitacaoId = ? AND (? IS NULL OR id <> ?)",
+    "SELECT COALESCE(SUM(quantidade), 0) AS quantidade FROM licitacao_adesoes WHERE licitacaoId = ? AND (COALESCE(?, 0) = 0 OR id <> ?)",
     [data.licitacaoId, currentId || null, currentId || null],
   );
   const quantidadeTotal = (Number(totalRows[0]?.quantidade) || 0) + quantidade;
@@ -3545,7 +3583,7 @@ async function prepareLicitacaoAdesao(pool: mysql.Pool, data: LicitacaoAdesaoInp
 }
 
 export async function createLicitacaoAdesao(data: LicitacaoAdesaoInput) {
-  const pool = await ensureMysqlPool();
+  const pool = await getLicitacaoPool();
   const prepared = await prepareLicitacaoAdesao(pool, data);
   await pool.query(
     `INSERT INTO licitacao_adesoes (
@@ -3563,7 +3601,7 @@ export async function createLicitacaoAdesao(data: LicitacaoAdesaoInput) {
 }
 
 export async function updateLicitacaoAdesao(id: number, data: LicitacaoAdesaoInput) {
-  const pool = await ensureMysqlPool();
+  const pool = await getLicitacaoPool();
   const prepared = await prepareLicitacaoAdesao(pool, data, id);
   await pool.query(
     `UPDATE licitacao_adesoes SET
@@ -3581,16 +3619,16 @@ export async function updateLicitacaoAdesao(id: number, data: LicitacaoAdesaoInp
 }
 
 export async function deleteLicitacaoAdesao(id: number, licitacaoId: number) {
-  const pool = await ensureMysqlPool();
-  await ensureLicitacaoAdesoesSchema(pool);
+  const pool = await getLicitacaoPool();
+  await prepareLicitacaoSchema(pool, "adesoes");
   await pool.query("DELETE FROM licitacao_adesao_pedidos_crti WHERE adesaoId = ? AND licitacaoId = ?", [id, licitacaoId]);
   await pool.query("DELETE FROM licitacao_adesoes WHERE id = ? AND licitacaoId = ?", [id, licitacaoId]);
   return listLicitacaoAdesoes(licitacaoId);
 }
 
 export async function listLicitacaoAdesaoPedidosCrti(adesaoId: number) {
-  const pool = await ensureMysqlPool();
-  await ensureLicitacaoAdesoesSchema(pool);
+  const pool = await getLicitacaoPool();
+  await prepareLicitacaoSchema(pool, "adesoes");
   const [adesaoRows] = await pool.query<mysql.RowDataPacket[]>(
     "SELECT id, licitacaoId, quantidade FROM licitacao_adesoes WHERE id = ? LIMIT 1",
     [adesaoId],
@@ -3612,8 +3650,8 @@ export async function createLicitacaoAdesaoPedidoCrti(data: {
   pedidoCrti: string;
   criadoPor?: string;
 }) {
-  const pool = await ensureMysqlPool();
-  await ensureLicitacaoAdesoesSchema(pool);
+  const pool = await getLicitacaoPool();
+  await prepareLicitacaoSchema(pool, "adesoes");
   const [adesaoRows] = await pool.query<mysql.RowDataPacket[]>(
     "SELECT id FROM licitacao_adesoes WHERE id = ? AND licitacaoId = ? LIMIT 1",
     [data.adesaoId, data.licitacaoId],
@@ -3635,15 +3673,15 @@ export async function createLicitacaoAdesaoPedidoCrti(data: {
 }
 
 export async function deleteLicitacaoAdesaoPedidoCrti(id: number, adesaoId: number) {
-  const pool = await ensureMysqlPool();
-  await ensureLicitacaoAdesoesSchema(pool);
+  const pool = await getLicitacaoPool();
+  await prepareLicitacaoSchema(pool, "adesoes");
   await pool.query("DELETE FROM licitacao_adesao_pedidos_crti WHERE id = ? AND adesaoId = ?", [id, adesaoId]);
   return listLicitacaoAdesaoPedidosCrti(adesaoId);
 }
 
 export async function listLicitacaoPedidosCrti(licitacaoId: number) {
-  const pool = await ensureMysqlPool();
-  await ensureLicitacaoAdesoesSchema(pool);
+  const pool = await getLicitacaoPool();
+  await prepareLicitacaoSchema(pool, "adesoes");
   const [licitacaoRows] = await pool.query<mysql.RowDataPacket[]>("SELECT qtdeSc FROM licitacoes WHERE id = ? LIMIT 1", [licitacaoId]);
   const quantidadeBase = Number(licitacaoRows[0]?.qtdeSc) || 0;
   const [rows] = await pool.query<mysql.RowDataPacket[]>(
@@ -3663,8 +3701,14 @@ export async function listLicitacaoPedidosCrti(licitacaoId: number) {
       lp.criadoEm,
       lp.atualizadoEm
     FROM licitacao_pedidos_crti lp
-    LEFT JOIN pedidos p
-      ON TRIM(CAST(p.pedido AS CHAR)) = TRIM(CAST(lp.pedidoCrti AS CHAR))
+    ${isCommercialHomologation()
+      ? `LEFT JOIN LATERAL (
+        SELECT s.cliente, s.data_pedido AS dataPedido, s.situacao AS status, s.situacao,
+          CASE WHEN coalesce(s.sacos, 0) > 0 THEN s.sacos ELSE s.toneladas END AS qtde, s.valor_pedido AS totalPedido
+        FROM crti_homologacao.comercial_saldos s
+        WHERE s.id_pedido = lp.pedidoCrti AND lp.origem <> 'MANUAL'
+      ) p ON true`
+      : "LEFT JOIN pedidos p ON TRIM(CAST(p.pedido AS CHAR)) = TRIM(lp.pedidoCrti)"}
     WHERE lp.licitacaoId = ?
     ORDER BY lp.id DESC`,
     [licitacaoId],
@@ -3689,7 +3733,7 @@ export async function createLicitacaoPedidoCrti(data: {
   observacoes?: string;
   criadoPor?: string;
 }) {
-  const pool = await ensureMysqlPool();
+  const pool = await getLicitacaoPool();
   const enriched = await hydratePedidoCrtiLicitacao(data);
   await assertPedidoCrtiDisponivel(pool, enriched.pedidoCrti);
   await pool.query(
@@ -3724,8 +3768,8 @@ type LicitacaoPedidoManualInput = {
 };
 
 export async function createLicitacaoPedidoManual(data: LicitacaoPedidoManualInput) {
-  const pool = await ensureMysqlPool();
-  await ensureLicitacaoAdesoesSchema(pool);
+  const pool = await getLicitacaoPool();
+  await prepareLicitacaoSchema(pool, "adesoes");
   const codigo = String(data.pedidoCrti || "").trim();
   await assertPedidoCrtiDisponivel(pool, codigo);
   await pool.query(
@@ -3749,8 +3793,8 @@ export async function createLicitacaoPedidoManual(data: LicitacaoPedidoManualInp
 }
 
 export async function updateLicitacaoPedidoManual(id: number, data: LicitacaoPedidoManualInput) {
-  const pool = await ensureMysqlPool();
-  await ensureLicitacaoAdesoesSchema(pool);
+  const pool = await getLicitacaoPool();
+  await prepareLicitacaoSchema(pool, "adesoes");
   const [rows] = await pool.query<mysql.RowDataPacket[]>(
     "SELECT id, origem FROM licitacao_pedidos_crti WHERE id = ? AND licitacaoId = ? LIMIT 1",
     [id, data.licitacaoId],
@@ -3791,8 +3835,8 @@ export async function updateLicitacaoPedidoCrti(id: number, data: {
   valorTotal?: number;
   observacoes?: string;
 }) {
-  const pool = await ensureMysqlPool();
-  await ensureLicitacaoAdesoesSchema(pool);
+  const pool = await getLicitacaoPool();
+  await prepareLicitacaoSchema(pool, "adesoes");
   const [rows] = await pool.query<mysql.RowDataPacket[]>(
     "SELECT id FROM licitacao_pedidos_crti WHERE id = ? AND licitacaoId = ? AND origem = 'CRTI' LIMIT 1",
     [id, data.licitacaoId],
@@ -3820,7 +3864,7 @@ export async function updateLicitacaoPedidoCrti(id: number, data: {
 }
 
 export async function deleteLicitacaoPedidoCrti(id: number, licitacaoId: number) {
-  const pool = await ensureMysqlPool();
+  const pool = await getLicitacaoPool();
   await pool.query("DELETE FROM licitacao_pedidos_crti WHERE id = ? AND licitacaoId = ?", [id, licitacaoId]);
   return listLicitacaoPedidosCrti(licitacaoId);
 }

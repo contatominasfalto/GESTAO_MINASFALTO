@@ -99,7 +99,7 @@ function Router() {
 
   return (
     <>
-      {!homologation && permissions.can("licitacoes", "access") && permissions.can("licitacoes", "alerts") && <LicitacaoPregaoAlert />}
+      {permissions.can("licitacoes", "access") && permissions.can("licitacoes", "alerts") && <LicitacaoPregaoAlert />}
       <Switch>
       <Route path={"/"}>
         {permissions.can("inicio", "access") ? <Home /> : denied}
