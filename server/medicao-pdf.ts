@@ -174,9 +174,7 @@ export function drawPhysicalSignatureBlock(
 ) {
   const centerX = pageWidth / 2;
   return `0 0 0 RG ${centerX - 122} ${lineY} m ${centerX + 122} ${lineY} l S\n` +
-    drawCenteredText("MINASFALTO INDUSTRIA E COMERCIO LTDA", lineY - 15, 8, false, "0 0 0", centerX) +
-    drawCenteredText("MARCO AURELIO BARRETO MODESTO", lineY - 30, 8, false, "0 0 0", centerX) +
-    drawCenteredText("CPF N 055.467.797-05 - CI N 1.481.440", lineY - 45, 8, false, "0 0 0", centerX);
+    drawCenteredText("MINASFALTO INDUSTRIA E COMERCIO LTDA", lineY - 15, 8, false, "0 0 0", centerX);
 }
 
 export function drawRotatedText(

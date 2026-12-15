@@ -133,7 +133,9 @@ describe("PDF do relatorio de alimentacao", () => {
       `/MediaBox [0 0 ${PDF_PAGE_WIDTH} ${PDF_PAGE_HEIGHT}]`
     );
     expect(pdf).not.toContain("/SIG");
-    expect(pdf).toContain("MARCO AURELIO BARRETO MODESTO");
-    expect(pdf).toContain("CPF N 055.467.797-05 - CI N 1.481.440");
+    expect(pdf).toContain("MINASFALTO INDUSTRIA E COMERCIO LTDA");
+    expect(pdf).not.toContain("MARCO AURELIO BARRETO MODESTO");
+    expect(pdf).not.toContain("055.467.797-05");
+    expect(pdf).not.toContain("1.481.440");
   });
 });

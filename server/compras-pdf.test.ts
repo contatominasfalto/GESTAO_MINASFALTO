@@ -62,6 +62,7 @@ describe("Espelho PDF da cotação", () => {
     expect(pdf).toContain("MÃO DE OBRA");
     expect(pdf).not.toContain("/SIG");
     expect(pdf).not.toContain("MAXWELL");
-    expect(pdf).toContain("MARCO AURELIO BARRETO MODESTO");
+    expect(pdf).toContain("MINASFALTO INDUSTRIA E COMERCIO LTDA");
+    expect(pdf).not.toContain("MARCO AURELIO BARRETO MODESTO");
   });
 });

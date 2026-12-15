@@ -61,7 +61,8 @@ describe("PDF de relatórios de licitações", () => {
     expect(pdf).toContain(`/MediaBox [0 0 ${PDF_PAGE_WIDTH} ${PDF_PAGE_HEIGHT}]`);
     expect(pdf).not.toContain("/SIG");
     expect(pdf).not.toContain("MAXWELL");
-    expect(pdf).toContain("MARCO AURELIO BARRETO MODESTO");
+    expect(pdf).toContain("MINASFALTO INDUSTRIA E COMERCIO LTDA");
+    expect(pdf).not.toContain("MARCO AURELIO BARRETO MODESTO");
   });
 
   it("inclui detalhamento individual nos relatórios de status, cidade e vendedor", async () => {
