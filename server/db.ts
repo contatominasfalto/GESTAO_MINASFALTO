@@ -3250,7 +3250,7 @@ export async function getLicitacaoAta(licitacaoId: number) {
   const [licitacaoRows] = await pool.query<mysql.RowDataPacket[]>(
     `SELECT id AS licitacaoId, ataVendedorId AS vendedorId, ataVendedorNome AS vendedorNome, qtdeSc AS quantidadeOriginal
      FROM licitacoes
-     WHERE id = ?
+     WHERE id = ? AND ataVendedorId IS NOT NULL
      LIMIT 1`,
     [licitacaoId],
   );
@@ -3314,26 +3314,15 @@ export async function saveLicitacaoAta(data: {
     [data.licitacaoId],
   );
   const adesaoStats = adesaoRows[0] || {};
-  if (Number(adesaoStats.maiorQuantidade) > limiteIndividual) {
+  if (limiteIndividual > 0 && Number(adesaoStats.maiorQuantidade) > limiteIndividual) {
     throw new Error("A nova quantidade original deixaria uma adesão acima do limite individual de 50%.");
   }
-  if (Number(adesaoStats.quantidadeTotal) > limiteColetivo) {
+  if (limiteColetivo > 0 && Number(adesaoStats.quantidadeTotal) > limiteColetivo) {
     throw new Error("A nova quantidade original deixaria as adesões acima do limite coletivo de 200%.");
   }
-  const vendedorId = data.vendedorId ?? null;
-  let vendedorNome = "NA";
-  if (vendedorId !== null) {
-    const [vendedores] = await pool.query<mysql.RowDataPacket[]>(
-      "SELECT nome FROM licitacao_vendedores WHERE id = ? LIMIT 1", [vendedorId],
-    );
-    if (!vendedores[0]) throw new Error("Vendedor não encontrado.");
-    vendedorNome = vendedores[0].nome;
-  } else if (Number(adesaoStats.quantidadeTotal) > 0) {
-    throw new Error("Selecione um vendedor para manter as adesões já cadastradas.");
-  }
   const values = [
-    vendedorId,
-    vendedorNome,
+    data.vendedorId || null,
+    data.vendedorNome || "NA",
     data.validadeAta || "",
     quantidadeOriginal,
     limiteIndividual,
@@ -3368,8 +3357,6 @@ export async function saveLicitacaoAta(data: {
       [...values, data.licitacaoId],
     );
   }
-  await pool.query("UPDATE licitacoes SET ataVendedorId = ?, ataVendedorNome = ? WHERE id = ?",
-    [vendedorId, vendedorNome, data.licitacaoId]);
   return getLicitacaoAta(data.licitacaoId);
 }
 
@@ -3574,7 +3561,7 @@ async function prepareLicitacaoAdesao(pool: LicitacaoPool, data: LicitacaoAdesao
 
   const quantidade = normalizeMoney(data.quantidade);
   const limiteIndividual = Number(ata.limiteIndividual) || 0;
-  if (quantidade > limiteIndividual) {
+  if (limiteIndividual > 0 && quantidade > limiteIndividual) {
     throw new Error(`A quantidade da adesão excede o limite individual de ${limiteIndividual}.`);
   }
 
@@ -3584,7 +3571,7 @@ async function prepareLicitacaoAdesao(pool: LicitacaoPool, data: LicitacaoAdesao
   );
   const quantidadeTotal = (Number(totalRows[0]?.quantidade) || 0) + quantidade;
   const limiteColetivo = Number(ata.limiteColetivo) || 0;
-  if (quantidadeTotal > limiteColetivo) {
+  if (limiteColetivo > 0 && quantidadeTotal > limiteColetivo) {
     throw new Error(`A soma das adesões excede o limite coletivo de ${limiteColetivo}.`);
   }
 
