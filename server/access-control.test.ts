@@ -71,6 +71,12 @@ describe("controle de acesso", () => {
     expect(permissionTargetForProcedure("crti.sincronizacaoCustosObras", "mutation")).toEqual({ resource: "custo_obras", action: "sync" });
   });
 
+  it("aplica as permissões específicas das rotas de Licitações", () => {
+    expect(permissionTargetForProcedure("licitacoes.exportarPdf", "mutation")).toEqual({ resource: "licitacoes", action: "export" });
+    expect(permissionTargetForProcedure("licitacoes.pedidosCrti.buscar", "mutation")).toEqual({ resource: "licitacoes", action: "read" });
+    expect(permissionTargetForProcedure("licitacoes.alertasPregao", "query")).toEqual({ resource: "licitacoes", action: "alerts" });
+  });
+
   it("mapeia o controle de usuários para a matriz granular", () => {
     expect(permissionTargetForProcedure("userManagement.list", "query")).toEqual({ resource: "usuarios", action: "read" });
     expect(permissionTargetForProcedure("userManagement.create", "mutation")).toEqual({ resource: "usuarios", action: "create" });

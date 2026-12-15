@@ -3792,12 +3792,18 @@ export async function updateLicitacaoPedidoCrti(id: number, data: {
   observacoes?: string;
 }) {
   const pool = await ensureMysqlPool();
+  await ensureLicitacaoAdesoesSchema(pool);
+  const [rows] = await pool.query<mysql.RowDataPacket[]>(
+    "SELECT id FROM licitacao_pedidos_crti WHERE id = ? AND licitacaoId = ? AND origem = 'CRTI' LIMIT 1",
+    [id, data.licitacaoId],
+  );
+  if (!rows[0]) throw new Error("Pedido CRTI não encontrado nesta licitação.");
   const enriched = await hydratePedidoCrtiLicitacao(data);
   await assertPedidoCrtiDisponivel(pool, enriched.pedidoCrti, id);
   await pool.query(
     `UPDATE licitacao_pedidos_crti SET
       pedidoCrti = ?, cliente = ?, dataPedido = ?, statusPedido = ?, quantidade = ?, valorTotal = ?, observacoes = ?
-    WHERE id = ?`,
+    WHERE id = ? AND licitacaoId = ? AND origem = 'CRTI'`,
     [
       enriched.pedidoCrti,
       enriched.cliente || "",
@@ -3807,6 +3813,7 @@ export async function updateLicitacaoPedidoCrti(id: number, data: {
       normalizeMoney(enriched.valorTotal),
       data.observacoes || "",
       id,
+      data.licitacaoId,
     ],
   );
   return listLicitacaoPedidosCrti(data.licitacaoId);
@@ -3814,7 +3821,7 @@ export async function updateLicitacaoPedidoCrti(id: number, data: {
 
 export async function deleteLicitacaoPedidoCrti(id: number, licitacaoId: number) {
   const pool = await ensureMysqlPool();
-  await pool.query("DELETE FROM licitacao_pedidos_crti WHERE id = ?", [id]);
+  await pool.query("DELETE FROM licitacao_pedidos_crti WHERE id = ? AND licitacaoId = ?", [id, licitacaoId]);
   return listLicitacaoPedidosCrti(licitacaoId);
 }
 

@@ -55,6 +55,9 @@ const requireEffectivePermission = t.middleware(async (opts) => {
   if (!ctx.user) throw new TRPCError({ code: "UNAUTHORIZED", message: UNAUTHED_ERR_MSG });
   const target = permissionTargetForProcedure(opts.path, opts.type);
   if (!isCommercialHomologation()) {
+    if (target.resource === "licitacoes") {
+      await assertPermission(ctx.user, "licitacoes", "access");
+    }
     await assertPermission(ctx.user, target.resource, target.action);
     return next({ ctx: { ...ctx, user: ctx.user } });
   }
@@ -87,6 +90,12 @@ const requireEffectivePermission = t.middleware(async (opts) => {
     "userManagement.getUserPermissions", "userManagement.replaceUserPermissions",
     "estoque.list", "estoque.create", "estoque.update", "estoque.delete",
   ].includes(opts.path)) {
+    if (target.resource === "licitacoes") {
+      throw new TRPCError({
+        code: "SERVICE_UNAVAILABLE",
+        message: "Licitações ainda depende do banco do sistema local. A fonte de dados da homologação precisa ser integrada.",
+      });
+    }
     throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Esta opera??o ainda n?o tem uma fonte de dados configurada na homologa??o." });
   }
   return next({ ctx: { ...ctx, user: ctx.user } });

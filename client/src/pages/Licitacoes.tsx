@@ -428,6 +428,10 @@ export default function Licitacoes() {
   const utils = trpc.useUtils();
   const access = usePermissions();
   const canViewDocuments = access.can("licitacoes", "documents");
+  const canRead = access.can("licitacoes", "read");
+  const canExport = access.can("licitacoes", "export");
+  const canCreate = access.can("licitacoes", "create");
+  const canUpdate = access.can("licitacoes", "update");
   const canManageDocuments = access.effect("licitacoes", "documents") === "allow";
   const [modal, setModal] = useState<ActiveModal>("menu");
   const [panelTab, setPanelTab] = useState<PanelTab>("geral");
@@ -483,7 +487,7 @@ export default function Licitacoes() {
     return () => window.clearTimeout(timer);
   }, [todayKey]);
 
-  const opcoes = trpc.licitacoes.opcoes.useQuery();
+  const opcoes = trpc.licitacoes.opcoes.useQuery(undefined, { enabled: canRead, retry: false });
   const exportarRelatorioPdf = trpc.licitacoes.exportarPdf.useMutation();
   const alertasVencimento = trpc.licitacoes.ata.alertasVencimento.useQuery(undefined, {
     refetchOnWindowFocus: false,
@@ -492,8 +496,8 @@ export default function Licitacoes() {
   alertasVencimentoRefetch.current = alertasVencimento.refetch;
   const licitacoes = trpc.licitacoes.list.useQuery({
     adjudicadas: panelTab === "adjudicadas" ? true : false,
-  });
-  const adjudicadas = trpc.licitacoes.list.useQuery({ adjudicadas: true });
+  }, { enabled: canRead, retry: false });
+  const adjudicadas = trpc.licitacoes.list.useQuery({ adjudicadas: true }, { enabled: canRead, retry: false });
   const documentos = trpc.licitacoes.documentos.inspecionar.useQuery(
     { pastaDocumentos: documentosLicitacao?.pastaDocumentos || "", caminhoRelativo: documentosCaminho },
     { enabled: canViewDocuments && modal === "documentos" && Boolean(documentosLicitacao?.pastaDocumentos) },
@@ -1174,7 +1178,7 @@ export default function Licitacoes() {
 
       <section className="desktop-toolbar">
         <button className="desktop-action" onClick={() => setModal("menu")}><Plus size={14} /> Menu Licitações</button>
-        <button className="desktop-action" onClick={() => openLicitacaoForm()}><Plus size={14} /> Nova Licitação</button>
+        {canCreate && <button className="desktop-action" disabled={licitacoes.isError || opcoes.isError} onClick={() => openLicitacaoForm()}><Plus size={14} /> Nova Licitação</button>}
       </section>
 
       <section className="desktop-tabs licitacao-tabs">
@@ -1237,8 +1241,15 @@ export default function Licitacoes() {
               </tr>
             </thead>
             <tbody>
-              {licitacoes.isLoading ? (
+              {!canRead ? (
+                <tr><td colSpan={licitacaoTableColumnCount} className="desktop-empty">Seu perfil não tem permissão para consultar licitações.</td></tr>
+              ) : licitacoes.isLoading ? (
                 <tr><td colSpan={licitacaoTableColumnCount} className="desktop-empty">Carregando licitações...</td></tr>
+              ) : licitacoes.isError ? (
+                <tr><td colSpan={licitacaoTableColumnCount} className="desktop-empty">
+                  <p role="alert">{licitacoes.error.message}</p>
+                  <button type="button" className="desktop-action" onClick={() => void licitacoes.refetch()}>Tentar novamente</button>
+                </td></tr>
               ) : visibleLicitacoes.length === 0 ? (
                 <tr><td colSpan={licitacaoTableColumnCount} className="desktop-empty">Nenhuma licitação encontrada</td></tr>
               ) : visibleLicitacoes.map((licitacao) => {
@@ -1249,7 +1260,7 @@ export default function Licitacoes() {
                   className={`${currentTableLicitacao?.id === licitacao.id ? "selected" : ""}${disputaHoje ? " licitacao-disputa-hoje" : ""}`.trim()}
                   title={disputaHoje ? "Disputa de pregão agendada para hoje" : undefined}
                   onClick={() => setSelectedTableLicitacaoId(licitacao.id)}
-                  onDoubleClick={() => openLicitacaoForm(licitacao)}
+                  onDoubleClick={() => { if (canUpdate) openLicitacaoForm(licitacao); }}
                 >
                   {canViewDocuments && <td className="licitacao-col-pastaDocumentos">
                     {licitacao.pastaDocumentos ? (
@@ -1413,7 +1424,7 @@ export default function Licitacoes() {
           </section>
           <footer className="licitacao-modal-actions">
             <button className="desktop-action" onClick={() => setModal("menu")}><X size={14} /> Voltar</button>
-            <button className="desktop-action primary" onClick={gerarRelatorioPdf} disabled={exportarRelatorioPdf.isPending}>
+            <button className="desktop-action primary" onClick={gerarRelatorioPdf} disabled={!canExport || exportarRelatorioPdf.isPending}>
               <FileText size={14} /> {exportarRelatorioPdf.isPending ? "Gerando..." : "Gerar PDF"}
             </button>
           </footer>

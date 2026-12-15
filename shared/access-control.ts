@@ -212,6 +212,12 @@ export function permissionTargetForProcedure(
 
   if (path.startsWith("licitacoes.documentos."))
     return { resource: "licitacoes", action: "documents" as PermissionAction };
+  if (path === "licitacoes.exportarPdf")
+    return { resource: "licitacoes", action: "export" as const };
+  if (path === "licitacoes.pedidosCrti.buscar")
+    return { resource: "licitacoes", action: "read" as const };
+  if (path === "licitacoes.alertasPregao")
+    return { resource: "licitacoes", action: "alerts" as const };
   if (type === "query") return { resource, action: "read" as PermissionAction };
   const leaf = path.split(".").at(-1)?.toLowerCase() ?? "";
   const action: PermissionAction =

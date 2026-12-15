@@ -1129,10 +1129,7 @@ export const appRouter = router({
           .optional()
       )
       .query(({ input }) => db.listLicitacoes(input)),
-    alertasPregao: costAccessProcedure.query(async ({ ctx }) => {
-      await accessDb.assertPermission(ctx.user, "licitacoes", "alerts");
-      return db.listLicitacaoAlertasPregao();
-    }),
+    alertasPregao: costAccessProcedure.query(() => db.listLicitacaoAlertasPregao()),
     exportarPdf: costAccessProcedure
       .input(
         z.object({
