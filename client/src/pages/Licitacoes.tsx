@@ -451,6 +451,10 @@ export default function Licitacoes() {
   const [documentoRenomeando, setDocumentoRenomeando] = useState<{ nomeAtual: string; novoNome: string } | null>(null);
   const [deleteDocumentoTarget, setDeleteDocumentoTarget] = useState<{ name: string; type: "folder" | "file" } | null>(null);
   const documentosFileInput = useRef<HTMLInputElement | null>(null);
+  const documentosFolderInput = useRef<HTMLInputElement | null>(null);
+  const [importandoDocumentos, setImportandoDocumentos] = useState(false);
+  const [documentoVisualizado, setDocumentoVisualizado] = useState<{ nome: string; tipo: string; url: string } | null>(null);
+  const visualizacaoRef = useRef<HTMLElement | null>(null);
   const [licitacaoForm, setLicitacaoForm] = useState<any>(emptyLicitacao);
   const [itensLicitacao, setItensLicitacao] = useState<LicitacaoItem[]>([novoLicitacaoItem(1)]);
   const [itensOriginais, setItensOriginais] = useState("");
@@ -601,13 +605,8 @@ export default function Licitacoes() {
   });
 
   const atualizarDocumentos = () => void documentos.refetch();
-  const criarPastaDocumentos = trpc.licitacoes.documentos.criarPasta.useMutation({
-    onSuccess: () => { setNovaPastaDocumentos(""); atualizarDocumentos(); toast.success("Pasta criada."); },
-    onError: (error) => toast.error(`Erro ao criar pasta: ${error.message}`),
-  });
-  const enviarArquivoDocumentos = trpc.licitacoes.documentos.enviarArquivo.useMutation({
-    onError: (error) => toast.error(`Erro ao enviar arquivo: ${error.message}`),
-  });
+  const criarPastaDocumentos = trpc.licitacoes.documentos.criarPasta.useMutation();
+  const enviarArquivoDocumentos = trpc.licitacoes.documentos.enviarArquivo.useMutation();
   const baixarArquivoDocumentos = trpc.licitacoes.documentos.baixarArquivo.useMutation({
     onError: (error) => toast.error(`Erro ao abrir arquivo: ${error.message}`),
   });
@@ -954,41 +953,92 @@ export default function Licitacoes() {
     leitor.readAsDataURL(arquivo);
   });
 
-  const enviarDocumentosSelecionados = async (arquivos: FileList | null) => {
-    if (!arquivos?.length || !documentosLicitacao) return;
+  useEffect(() => {
+    const url = documentoVisualizado?.url;
+    if (url) visualizacaoRef.current?.scrollIntoView({ block: "nearest" });
+    return () => { if (url) URL.revokeObjectURL(url); };
+  }, [documentoVisualizado]);
+
+  const enviarDocumentosSelecionados = async (arquivos: FileList | null, importarPasta = false) => {
+    if (!arquivos?.length || !documentosLicitacao || importandoDocumentos) return;
+    const destino = parametrosDocumentos();
+    const diretorios = new Map<string, Map<string, "file" | "folder">>();
+    const carregarDiretorio = async (caminhoRelativo: string) => {
+      const cached = diretorios.get(caminhoRelativo);
+      if (cached) return cached;
+      const pasta = await utils.licitacoes.documentos.inspecionar.fetch({ ...destino, caminhoRelativo });
+      if (!pasta.exists) throw new Error("A pasta de destino não está disponível.");
+      const entries = new Map(pasta.entries.map(entry => [entry.name.toLowerCase(), entry.type]));
+      diretorios.set(caminhoRelativo, entries);
+      return entries;
+    };
+    let enviados = 0;
+    let existentes = 0;
+    const falhas: string[] = [];
+    setImportandoDocumentos(true);
     try {
       for (const arquivo of Array.from(arquivos)) {
-        if (arquivo.size > 25 * 1024 * 1024) throw new Error(`${arquivo.name} excede o limite de 25 MB.`);
-        await enviarArquivoDocumentos.mutateAsync({ ...parametrosDocumentos(), nome: arquivo.name, base64: await arquivoParaBase64(arquivo) });
+        try {
+          if (arquivo.size > 25 * 1024 * 1024) throw new Error("excede o limite de 25 MB");
+          let caminhoRelativo = destino.caminhoRelativo;
+          const subpastas = importarPasta ? arquivo.webkitRelativePath.split("/").slice(1, -1) : [];
+          for (const nome of subpastas) {
+            const entries = await carregarDiretorio(caminhoRelativo);
+            const existente = entries.get(nome.toLowerCase());
+            if (existente === "file") throw new Error(`já existe um arquivo chamado ${nome}`);
+            if (!existente) {
+              await criarPastaDocumentos.mutateAsync({ ...destino, caminhoRelativo, nome });
+              entries.set(nome.toLowerCase(), "folder");
+            }
+            caminhoRelativo = [caminhoRelativo, nome].filter(Boolean).join("/");
+            if (!existente) diretorios.set(caminhoRelativo, new Map());
+          }
+          const entries = await carregarDiretorio(caminhoRelativo);
+          const existente = entries.get(arquivo.name.toLowerCase());
+          if (existente === "file") {
+            existentes++;
+            continue;
+          }
+          if (existente === "folder") throw new Error("já existe uma pasta com esse nome");
+          await enviarArquivoDocumentos.mutateAsync({
+            ...destino, caminhoRelativo, nome: arquivo.name, base64: await arquivoParaBase64(arquivo),
+          });
+          entries.set(arquivo.name.toLowerCase(), "file");
+          enviados++;
+        } catch (error) {
+          falhas.push(`${arquivo.name}: ${error instanceof Error ? error.message : "erro no envio"}`);
+        }
       }
-      toast.success(`${arquivos.length} arquivo(s) enviado(s).`);
-      atualizarDocumentos();
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Não foi possível enviar os arquivos.");
+      if (enviados) toast.success(`${enviados} arquivo(s) enviado(s).`);
+      if (existentes) toast.info(`${existentes} arquivo(s) de mesmo nome preservado(s).`);
+      if (falhas.length) toast.error(`${falhas.length} arquivo(s) com erro. ${falhas[0]}`);
     } finally {
+      atualizarDocumentos();
+      setImportandoDocumentos(false);
       if (documentosFileInput.current) documentosFileInput.current.value = "";
+      if (documentosFolderInput.current) documentosFolderInput.current.value = "";
     }
   };
 
   const abrirOuBaixarDocumento = async (nome: string, baixar = false) => {
-    const novaJanela = baixar ? null : window.open("", "_blank");
-    try {
-      const arquivo = await baixarArquivoDocumentos.mutateAsync({ ...parametrosDocumentos(), nome });
-      const bytes = Uint8Array.from(atob(arquivo.base64), (char) => char.charCodeAt(0));
-      const url = URL.createObjectURL(new Blob([bytes], { type: arquivo.mimeType }));
-      if (baixar) {
-        const link = document.createElement("a");
-        link.href = url;
-        link.download = arquivo.name;
-        document.body.appendChild(link);
-        link.click();
-        link.remove();
-      } else if (novaJanela) {
-        novaJanela.location.href = url;
-      }
+    const arquivo = await baixarArquivoDocumentos.mutateAsync({ ...parametrosDocumentos(), nome }).catch(() => null);
+    if (!arquivo) return;
+    const tipo = arquivo.mimeType.split(";")[0];
+    const inline = ["application/pdf", "image/jpeg", "image/png", "image/gif", "text/plain", "text/csv"].includes(tipo);
+    const bytes = Uint8Array.from(atob(arquivo.base64), (char) => char.charCodeAt(0));
+    const mime = !inline ? "application/octet-stream" : !baixar && tipo === "text/csv" ? "text/plain;charset=utf-8" : arquivo.mimeType;
+    const url = URL.createObjectURL(new Blob([bytes], { type: mime }));
+    if (baixar || !inline) {
+      if (!baixar) toast.info("Abra o arquivo baixado em um aplicativo compatível.");
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = arquivo.name;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
       window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
-    } catch {
-      novaJanela?.close();
+    } else {
+      setDocumentoVisualizado({ nome: arquivo.name, tipo, url });
     }
   };
 
@@ -1532,7 +1582,7 @@ export default function Licitacoes() {
       )}
 
       {modal === "documentos" && documentosLicitacao && (
-        <SimpleModal title={`Documentos - ${documentosLicitacao.orgao} - ${documentosLicitacao.cidade}`} onClose={() => setModal(null)} wide>
+        <SimpleModal title={`Documentos - ${documentosLicitacao.orgao} - ${documentosLicitacao.cidade}`} onClose={() => { setDocumentoVisualizado(null); setModal(null); }} wide>
           <section className="licitacao-documentos-modal">
             <div className="licitacao-documentos-path">
               <input readOnly value={documentos.data?.path || documentosLicitacao.pastaDocumentos || ""} />
@@ -1543,14 +1593,35 @@ export default function Licitacoes() {
               <button type="button" className="desktop-action" disabled={!documentos.data?.parentPath} onClick={() => setDocumentosCaminho(documentos.data?.parentPath || "")}><ArrowUp size={14} /> Voltar uma pasta</button>
               {canManageDocuments && <span className="licitacao-documentos-new-folder">
                 <input value={novaPastaDocumentos} onChange={(event) => setNovaPastaDocumentos(event.target.value)} placeholder="Nome da nova pasta" maxLength={180} />
-                <button type="button" className="desktop-action" disabled={!novaPastaDocumentos.trim() || criarPastaDocumentos.isPending} onClick={() => criarPastaDocumentos.mutate({ ...parametrosDocumentos(), nome: novaPastaDocumentos.trim() })}><FolderPlus size={14} /> Criar pasta</button>
+                <button type="button" className="desktop-action" disabled={!novaPastaDocumentos.trim() || criarPastaDocumentos.isPending || importandoDocumentos} onClick={() => criarPastaDocumentos.mutate(
+                  { ...parametrosDocumentos(), nome: novaPastaDocumentos.trim() },
+                  {
+                    onSuccess: () => { setNovaPastaDocumentos(""); atualizarDocumentos(); toast.success("Pasta criada."); },
+                    onError: error => toast.error(`Erro ao criar pasta: ${error.message}`),
+                  },
+                )}><FolderPlus size={14} /> Criar pasta</button>
               </span>}
               {canManageDocuments && <>
                 <input ref={documentosFileInput} type="file" multiple hidden onChange={(event) => void enviarDocumentosSelecionados(event.target.files)} />
-                <button type="button" className="desktop-action primary" disabled={enviarArquivoDocumentos.isPending} onClick={() => documentosFileInput.current?.click()}><Upload size={14} /> {enviarArquivoDocumentos.isPending ? "Enviando..." : "Enviar arquivos"}</button>
+                <input type="file" multiple hidden ref={input => {
+                  documentosFolderInput.current = input;
+                  input?.setAttribute("webkitdirectory", "");
+                }} onChange={event => void enviarDocumentosSelecionados(event.target.files, true)} />
+                <button type="button" className="desktop-action" disabled={importandoDocumentos || !documentos.data?.exists} onClick={() => documentosFolderInput.current?.click()}><FolderOpen size={14} /> Importar pasta</button>
+                <button type="button" className="desktop-action primary" disabled={importandoDocumentos || !documentos.data?.exists} onClick={() => documentosFileInput.current?.click()}><Upload size={14} /> {importandoDocumentos ? "Enviando..." : "Enviar arquivos"}</button>
               </>}
             </div>
-            <p>{canManageDocuments ? "Gerencie aqui os documentos da licitação. Limite de 25 MB por arquivo." : "Consulte, visualize ou baixe os documentos da licitação."}</p>
+            <p>{canManageDocuments ? "Use Importar pasta para trazer arquivos do computador ou de uma pasta de rede acessível neste PC. Limite de 25 MB por arquivo." : "Consulte, visualize ou baixe os documentos da licitação."}</p>
+            {documentoVisualizado && <section ref={visualizacaoRef} className="licitacao-documentos-preview" aria-label="Visualização do documento">
+              <header>
+                <strong>{documentoVisualizado.nome}</strong>
+                <a className="desktop-action" href={documentoVisualizado.url} download={documentoVisualizado.nome}><Download size={14} /> Baixar</a>
+                <button type="button" className="desktop-action" onClick={() => setDocumentoVisualizado(null)}><X size={14} /> Fechar visualização</button>
+              </header>
+              {documentoVisualizado.tipo.startsWith("image/")
+                ? <img src={documentoVisualizado.url} alt={documentoVisualizado.nome} />
+                : <iframe src={documentoVisualizado.url} title={documentoVisualizado.nome} />}
+            </section>}
             <TableViewport className="licitacao-documentos-lista">
               {documentos.isLoading ? <span>Consultando a pasta...</span> : documentos.isError ? (
                 <span className="licitacao-documentos-error">Não foi possível acessar: {documentos.error.message}</span>
