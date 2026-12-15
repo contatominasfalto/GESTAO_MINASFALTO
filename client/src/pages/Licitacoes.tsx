@@ -181,7 +181,7 @@ function getLicitacaoFilterValue(licitacao: any, key: string) {
   if (key === "potencialCliente") return licitacao.potencialCliente || getPotencial(licitacao.kmDistancia);
   if (key === "statusContrato") return licitacao.statusContrato || "Pendente";
   if (key === "ataVendedorNome") return licitacao.ataVendedorNome || "NA";
-  if (key === "ataControle") return licitacao.ataVendedorNome && licitacao.ataVendedorNome !== "NA" ? "ATA VINCULADA" : "";
+  if (key === "ataControle") return "GERENCIAR ATA";
   return licitacao[key] ?? "";
 }
 
@@ -471,6 +471,7 @@ export default function Licitacoes() {
   const [openEntregaGroups, setOpenEntregaGroups] = useState<Record<number, boolean>>({});
   const [entregaLicitacaoId, setEntregaLicitacaoId] = useState<number | null>(null);
   const [ataForm, setAtaForm] = useState<any>({ vendedorId: null, vendedorNome: "NA", validadeAta: "", quantidadeOriginal: 0, observacoes: "", alertaVencimento: true });
+  const [novoVendedorAta, setNovoVendedorAta] = useState("");
   const [ataTab, setAtaTab] = useState<"dados" | "adesoes">("dados");
   const [adesaoForm, setAdesaoForm] = useState<any>(emptyAdesaoForm);
   const [selectedAdesaoId, setSelectedAdesaoId] = useState<number | null>(null);
@@ -522,21 +523,21 @@ export default function Licitacoes() {
   );
 
   useEffect(() => {
-    if (modal !== "ata" || !selectedLicitacao || !ata.isFetched || hydratedAtaId.current === selectedLicitacao.id) return;
+    if (modal !== "ata" || !selectedLicitacao || !ata.isSuccess || hydratedAtaId.current === selectedLicitacao.id) return;
 
     const savedAta = ata.data;
     if (savedAta && Number(savedAta.licitacaoId) === selectedLicitacao.id) {
       setAtaForm({
         vendedorId: savedAta.vendedorId || null,
         vendedorNome: savedAta.vendedorNome || "NA",
-        validadeAta: savedAta.validadeAta || "",
+        validadeAta: getLicitacaoDateKey(savedAta.validadeAta),
         quantidadeOriginal: numberValue(savedAta.quantidadeOriginal),
         observacoes: savedAta.observacoes || "",
         alertaVencimento: savedAta.alertaVencimento !== false && Number(savedAta.alertaVencimento) !== 0,
       });
     }
     hydratedAtaId.current = selectedLicitacao.id;
-  }, [ata.data, ata.isFetched, modal, selectedLicitacao]);
+  }, [ata.data, ata.isSuccess, modal, selectedLicitacao]);
 
   const agendarAlertaVencimento = (delay: number) => {
     if (alertaVencimentoTimer.current) clearTimeout(alertaVencimentoTimer.current);
@@ -630,7 +631,8 @@ export default function Licitacoes() {
   const vendedorDelete = trpc.licitacoes.vendedores.delete.useMutation({ onSuccess: invalidateAll });
 
   const saveAta = trpc.licitacoes.ata.save.useMutation({
-    onSuccess: () => {
+    onSuccess: (saved, input) => {
+      utils.licitacoes.ata.get.setData({ licitacaoId: input.licitacaoId }, saved);
       toast.success("Controle de ata salvo.");
       invalidateAll();
     },
@@ -1087,6 +1089,7 @@ export default function Licitacoes() {
   const openAta = (licitacao: Licitacao) => {
     hydratedAtaId.current = null;
     setAtaTab("dados");
+    setNovoVendedorAta("");
     setAdesaoForm(emptyAdesaoForm);
     setSelectedAdesaoId(null);
     setOpenAdesaoGroups({});
@@ -1408,9 +1411,7 @@ export default function Licitacoes() {
                         </select>
                       </td>
                       <td className="licitacao-col-ataControle">
-                        {licitacao.ataVendedorNome && licitacao.ataVendedorNome !== "NA" && (
-                          <button className="mini-icon-button" onClick={() => openAta(licitacao)}><Link2 size={14} /></button>
-                        )}
+                        <button type="button" className="mini-icon-button" title="Gerenciar ata e adesões" aria-label="Gerenciar ata e adesões" onClick={() => openAta(licitacao)}><Link2 size={14} /></button>
                       </td>
                     </>
                   )}
@@ -1675,14 +1676,16 @@ export default function Licitacoes() {
             <button type="button" className={ataTab === "adesoes" ? "active" : ""} onClick={() => setAtaTab("adesoes")}>Controle de Adesões</button>
           </nav>
 
-          {ataTab === "dados" && (
+          {ata.isLoading && <p role="status">Carregando ata...</p>}
+          {ata.isError && <p role="alert">{ata.error.message} <button type="button" onClick={() => void ata.refetch()}>Tentar novamente</button></p>}
+          {ata.isSuccess && ataTab === "dados" && (
             <>
               <section className="licitacao-form-grid licitacao-form-grid-compact">
                 <SelectField label="Vendedor" value={ataForm.vendedorId || "NA"} onChange={(value) => {
                   const vendedor = vendedores.find((item: any) => String(item.id) === value);
                   setAtaForm((current: any) => ({ ...current, vendedorId: vendedor?.id || null, vendedorNome: vendedor?.nome || "NA" }));
                 }}>
-                  <option value="NA">NA</option>
+                  <option value="NA">Selecione um vendedor</option>
                   {vendedores.map((vendedor: any) => <option key={vendedor.id} value={vendedor.id}>{normalizeText(vendedor.nome)}</option>)}
                 </SelectField>
                 <TextField label="Validade Ata" type="date" value={ataForm.validadeAta} onChange={(value) => setAtaForm((current: any) => ({
@@ -1709,18 +1712,35 @@ export default function Licitacoes() {
                   <i aria-hidden="true"><b /></i>
                 </label>
               </section>
+              {canUpdate && canCreate && opcoes.isSuccess && vendedores.length === 0 && (
+                <div className="licitacao-modal-actions">
+                  <TextField label="Nome do primeiro vendedor" value={novoVendedorAta} onChange={setNovoVendedorAta} />
+                  <button type="button" className="desktop-action" disabled={!novoVendedorAta.trim() || vendedorCreate.isPending} onClick={async () => {
+                    const nome = novoVendedorAta.trim();
+                    try {
+                      const cadastrados = await vendedorCreate.mutateAsync({ nome });
+                      const vendedor = cadastrados.find(item => normalizeText(item.nome) === normalizeText(nome));
+                      if (vendedor) setAtaForm((current: any) => ({ ...current, vendedorId: vendedor.id, vendedorNome: vendedor.nome }));
+                      setNovoVendedorAta("");
+                    } catch (error) {
+                      toast.error(error instanceof Error ? error.message : "Não foi possível cadastrar o vendedor.");
+                    }
+                  }}>Cadastrar vendedor</button>
+                </div>
+              )}
               <label className="licitacao-field">
                 <span>Observações</span>
                 <textarea value={ataForm.observacoes} onChange={(event) => setAtaForm((current: any) => ({ ...current, observacoes: normalizeText(event.target.value) }))} />
               </label>
               <footer className="licitacao-modal-actions">
-                <button className="desktop-action primary" disabled={saveAta.isPending} onClick={() => saveAta.mutate({ ...ataForm, licitacaoId: selectedLicitacao.id })}><Save size={14} /> Salvar Ata</button>
+                {canUpdate && <button className="desktop-action primary" disabled={saveAta.isPending} onClick={() => saveAta.mutate({ ...ataForm, licitacaoId: selectedLicitacao.id })}><Save size={14} /> Salvar Ata</button>}
               </footer>
             </>
           )}
 
-          {ataTab === "adesoes" && (
+          {ata.isSuccess && ataTab === "adesoes" && (
             <section className="licitacao-adesoes">
+              {adesoes.isError && <p role="alert">{adesoes.error.message} <button type="button" onClick={() => void adesoes.refetch()}>Tentar novamente</button></p>}
               <div className="licitacao-adesoes-summary">
                 <span><small>Limite Individual (50%)</small><strong>{formatDecimal(adesoes.data?.limiteIndividual || 0)}</strong></span>
                 <span><small>Limite Coletivo (200%)</small><strong>{formatDecimal(adesoes.data?.limiteColetivo || 0)}</strong></span>
@@ -1740,7 +1760,8 @@ export default function Licitacoes() {
                 <label className="licitacao-field licitacao-adesao-observacoes"><span>Observações</span><textarea value={adesaoForm.observacoes} onChange={(event) => setAdesaoForm((current: any) => ({ ...current, observacoes: normalizeText(event.target.value) }))} /></label>
                 <div className="licitacao-adesao-actions">
                   {adesaoForm.id && <button type="button" className="desktop-action" onClick={() => setAdesaoForm(emptyAdesaoForm)}><X size={14} /> Cancelar</button>}
-                  <button type="button" className="desktop-action primary" disabled={createAdesao.isPending || updateAdesao.isPending} onClick={submitAdesao}><Save size={14} /> {adesaoForm.id ? "Atualizar Adesão" : "Cadastrar Adesão"}</button>
+                  {!ata.data?.vendedorId && <p>Selecione um vendedor em Dados da Ata e salve para cadastrar adesões.</p>}
+                  <button type="button" className="desktop-action primary" disabled={!ata.data?.vendedorId || !(adesaoForm.id ? canUpdate : canCreate) || createAdesao.isPending || updateAdesao.isPending} onClick={submitAdesao}><Save size={14} /> {adesaoForm.id ? "Atualizar Adesão" : "Cadastrar Adesão"}</button>
                 </div>
               </div>
 
@@ -1794,7 +1815,8 @@ export default function Licitacoes() {
                                           <td><button type="button" className="mini-icon-button danger" title="Desvincular pedido" onClick={() => setDeleteAdesaoPedidoTarget({ pedido, adesao: item })}><Trash2 size={14} /></button></td>
                                         </tr>
                                       ))}
-                                      {!adesaoPedidosCrti.isLoading && !(adesaoPedidosCrti.data?.items || []).length && <tr><td colSpan={7} className="desktop-empty">Nenhum pedido CRTI vinculado.</td></tr>}
+                                      {adesaoPedidosCrti.isError && <tr><td colSpan={7} role="alert">{adesaoPedidosCrti.error.message} <button type="button" onClick={() => void adesaoPedidosCrti.refetch()}>Tentar novamente</button></td></tr>}
+                                      {adesaoPedidosCrti.isSuccess && !adesaoPedidosCrti.data.items.length && <tr><td colSpan={7} className="desktop-empty">Nenhum pedido CRTI vinculado.</td></tr>}
                                     </tbody>
                                   </table>
                                   </TableViewport>
