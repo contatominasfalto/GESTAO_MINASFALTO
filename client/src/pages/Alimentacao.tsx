@@ -1,8 +1,9 @@
 import { TableViewport } from "@/components/TableViewport";
-import { Fragment, useMemo, useState } from "react";
+import { Fragment, useMemo, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 import SapDoubleConfirmDialog from "@/components/SapDoubleConfirmDialog";
+import { usePermissions } from "@/_core/hooks/usePermissions";
 import {
   ArrowLeft,
   BarChart3,
@@ -88,6 +89,8 @@ export default function Alimentacao() {
     Object.fromEntries(Object.entries(filtros).filter(([, v]) => v)) as any,
     { enabled: tab === "relatorios" }
   );
+  const consultas = tab === "painel" ? [painel] : [cad];
+  const consultaComErro = consultas.find(consulta => consulta.isError);
   const invalidar = async () => {
     await Promise.all([
       utils.alimentacao.cadastros.invalidate(),
@@ -127,7 +130,15 @@ export default function Alimentacao() {
           </button>
         ))}
       </nav>
-      {tab === "painel" && <Painel data={painel.data} />}{" "}
+      {consultaComErro ? (
+        <section className="food-content" role="alert">
+          <p>Não foi possível carregar Alimentação. {consultaComErro.error?.message}</p>
+          <button type="button" onClick={() => void consultaComErro.refetch()}>Tentar novamente</button>
+        </section>
+      ) : consultas.some(consulta => consulta.isLoading) ? (
+        <p className="food-content" role="status">Carregando...</p>
+      ) : <>
+      {tab === "painel" && <Painel data={painel.data} />}
       {tab === "lancamentos" && (
         <Lancamentos cad={cad.data} concluir={invalidar} />
       )}{" "}
@@ -140,8 +151,10 @@ export default function Alimentacao() {
           rows={(rel.data || []) as any[]}
           filtros={filtros}
           setFiltros={setFiltros}
+          relatorio={rel}
         />
       )}
+      </>}
     </main>
   );
 }
@@ -327,6 +340,10 @@ function Painel({ data }: any) {
 
 function Lancamentos({ cad, concluir }: any) {
   const api = trpc.useUtils();
+  const acesso = usePermissions();
+  const podeCriar = acesso.can("alimentacao", "create");
+  const podeEditar = acesso.can("alimentacao", "update");
+  const podeExcluir = acesso.can("alimentacao", "delete");
   const historico = trpc.alimentacao.relatorio.useQuery({});
   const ativos = (cad?.funcionarios || []).filter((x: any) => x.ativo);
   const forns = (cad?.fornecedores || []).filter((x: any) => x.ativo);
@@ -341,11 +358,21 @@ function Lancamentos({ cad, concluir }: any) {
   const [itens, setItens] = useState<any[]>([]);
   const [func, setFunc] = useState("");
   const [editandoId, setEditandoId] = useState<number | null>(null);
+  const [fornecedorOriginal, setFornecedorOriginal] = useState<{ id: number; nome: string } | null>(null);
+  const ultimoEnvio = useRef<{ dados: string; token: string } | null>(null);
+  const cancelarEdicao = () => {
+    setEditandoId(null);
+    setFornecedorOriginal(null);
+    setItens([]);
+    setFunc("");
+    setForm({ fornecedorId: "", numeroNota: "", tipo: "almoco", dataRefeicao: hoje(), valorExtra: 0, observacao: "" });
+  };
   const [gruposAbertos, setGruposAbertos] = useState<Record<number, boolean>>(
     {}
   );
   const criar = trpc.alimentacao.criarLancamento.useMutation({
     onSuccess: async () => {
+      ultimoEnvio.current = null;
       toast.success("Lançamento salvo.");
       setItens([]);
       setForm({ ...form, numeroNota: "", valorExtra: 0, observacao: "" });
@@ -355,8 +382,9 @@ function Lancamentos({ cad, concluir }: any) {
     onError: e => toast.error(e.message),
   });
   const excluir = trpc.alimentacao.excluirLancamento.useMutation({
-    onSuccess: async () => {
+    onSuccess: async (_, input) => {
       toast.success("Lançamento excluído.");
+      if (editandoId === input.id) cancelarEdicao();
       await historico.refetch();
       await concluir();
     },
@@ -365,15 +393,19 @@ function Lancamentos({ cad, concluir }: any) {
   const atualizar = trpc.alimentacao.atualizarLancamento.useMutation({
     onSuccess: async () => {
       toast.success("Lançamento atualizado.");
-      setEditandoId(null);
-      setItens([]);
+      cancelarEdicao();
       await historico.refetch();
       await concluir();
     },
     onError: e => toast.error(e.message),
   });
   const editar = async (id: number) => {
-    const dados = await api.alimentacao.obterLancamento.fetch({ id });
+    const dados = await api.alimentacao.obterLancamento.fetch({ id }).catch(error => {
+      toast.error(`Não foi possível abrir o lançamento: ${error.message}`);
+      return null;
+    });
+    if (!dados) return;
+    setFornecedorOriginal({ id: Number(dados.fornecedorId), nome: String(dados.fornecedorNome) });
     setEditandoId(id);
     setForm({
       fornecedorId: String(dados.fornecedorId),
@@ -484,12 +516,16 @@ function Lancamentos({ cad, concluir }: any) {
       itens: itens.map(({ nome, ...i }) => i),
     };
     if (editandoId) atualizar.mutate({ id: editandoId, data });
-    else criar.mutate({ ...data, token: gerarTokenIdempotencia() });
+    else {
+      const dados = JSON.stringify(data);
+      if (ultimoEnvio.current?.dados !== dados) ultimoEnvio.current = { dados, token: gerarTokenIdempotencia() };
+      criar.mutate({ ...data, token: ultimoEnvio.current.token });
+    }
   };
   return (
     <section className="food-content food-launch">
       <div className="food-form">
-        <h2>Novo lançamento em grupo</h2>
+        <h2>{editandoId ? "Editar lançamento em grupo" : "Novo lançamento em grupo"}</h2>
         <label>
           Fornecedor
           <select
@@ -507,8 +543,11 @@ function Lancamentos({ cad, concluir }: any) {
             }}
           >
             <option value="">Selecione</option>
+            {fornecedorOriginal && !forns.some((x: any) => x.id === fornecedorOriginal.id) && (
+              <option value={fornecedorOriginal.id}>{fornecedorOriginal.nome} (inativo)</option>
+            )}
             {forns.map((x: any) => (
-              <option value={x.id}>{x.nome}</option>
+              <option key={x.id} value={x.id}>{x.nome}</option>
             ))}
           </select>
         </label>
@@ -563,11 +602,12 @@ function Lancamentos({ cad, concluir }: any) {
         <button
           type="button"
           className="primary"
-          disabled={criar.isPending || atualizar.isPending}
+          disabled={criar.isPending || atualizar.isPending || !(editandoId ? podeEditar : podeCriar)}
           onClick={salvar}
         >
           <Save /> {editandoId ? "Atualizar grupo" : "Salvar grupo"}
         </button>
+        {editandoId && <button type="button" onClick={cancelarEdicao} disabled={atualizar.isPending}>Cancelar edição</button>}
       </div>
       <div className="food-items">
         <h2>Funcionários e quantidades</h2>
@@ -706,7 +746,7 @@ function Lancamentos({ cad, concluir }: any) {
                     <td className="num">{grupo.quantidadeTotal}</td>
                     <td className="num">{moeda(grupo.valorTotal)}</td>
                     <td className="history-actions">
-                      <button
+                      {podeEditar && <button
                         type="button"
                         className="history-action-button"
                         title="Editar lançamento"
@@ -714,8 +754,8 @@ function Lancamentos({ cad, concluir }: any) {
                         onClick={() => void editar(grupo.id)}
                       >
                         <Pencil />
-                      </button>
-                      <button
+                      </button>}
+                      {podeExcluir && <button
                         type="button"
                         className="history-action-button danger"
                         title="Excluir lançamento"
@@ -723,7 +763,7 @@ function Lancamentos({ cad, concluir }: any) {
                         onClick={() => confirmarExclusao(grupo.id)}
                       >
                         <Trash2 />
-                      </button>
+                      </button>}
                     </td>
                   </tr>
                   {aberto && (
@@ -772,7 +812,10 @@ function Lancamentos({ cad, concluir }: any) {
                 </Fragment>
               );
             })}
-            {!historico.isLoading && gruposHistorico.length === 0 && (
+            {historico.isError && <tr><td colSpan={7} role="alert">
+              Não foi possível consultar o histórico. <button type="button" onClick={() => void historico.refetch()}>Tentar novamente</button>
+            </td></tr>}
+            {historico.isSuccess && gruposHistorico.length === 0 && (
               <tr>
                 <td colSpan={7} className="history-empty">
                   Nenhum lançamento encontrado.
@@ -787,6 +830,7 @@ function Lancamentos({ cad, concluir }: any) {
 }
 
 function Cadastros({ data, concluir }: any) {
+  const acesso = usePermissions();
   const funcionarioVazio = { nome: "", setor: "", ativo: true };
   const fornecedorVazio = { nome: "", valorRefeicao: 0, ativo: true };
   const custoVazio = {
@@ -900,7 +944,7 @@ function Cadastros({ data, concluir }: any) {
             <button
               type="button"
               className="primary"
-              disabled={mf.isPending}
+              disabled={mf.isPending || !acesso.can("alimentacao", fn.id ? "update" : "create")}
               onClick={() => mf.mutate(fn)}
             >
               <Save /> {fn.id ? "Atualizar" : "Salvar"}
@@ -976,7 +1020,7 @@ function Cadastros({ data, concluir }: any) {
             <button
               type="button"
               className="primary"
-              disabled={mo.isPending}
+              disabled={mo.isPending || !acesso.can("alimentacao", fo.id ? "update" : "create")}
               onClick={() => mo.mutate(fo)}
             >
               <Save /> {fo.id ? "Atualizar" : "Salvar"}
@@ -1065,7 +1109,7 @@ function Cadastros({ data, concluir }: any) {
             <button
               type="button"
               className="primary"
-              disabled={mc.isPending}
+              disabled={mc.isPending || !acesso.can("alimentacao", cu.id ? "update" : "create")}
               onClick={() => mc.mutate(cu)}
             >
               <Save /> {cu.id ? "Atualizar" : "Salvar"}
@@ -1166,7 +1210,9 @@ function Cadastros({ data, concluir }: any) {
   );
 }
 
-function Relatorios({ cad, rows, filtros, setFiltros }: any) {
+function Relatorios({ cad, rows, filtros, setFiltros, relatorio }: any) {
+  const acesso = usePermissions();
+  const podeExportar = acesso.can("alimentacao", "export");
   const [rascunho, setRascunho] = useState<any>({ ...filtros });
   const [tipoRelatorio, setTipoRelatorio] = useState("funcionario");
   const pdf = trpc.alimentacao.exportarPdf.useMutation();
@@ -1307,8 +1353,10 @@ function Relatorios({ cad, rows, filtros, setFiltros }: any) {
     const a = document.createElement("a");
     a.href = url;
     a.download = "relatorio-alimentacao.xls";
+    document.body.appendChild(a);
     a.click();
-    URL.revokeObjectURL(url);
+    a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
   };
   const imprimir = () => {
     const preview = window.open("", "_blank");
@@ -1463,14 +1511,16 @@ function Relatorios({ cad, rows, filtros, setFiltros }: any) {
           <button className="primary" type="submit">
             Gerar relatório
           </button>
-          <button type="button" onClick={exportar}>
+          <button type="button" onClick={exportar} disabled={!podeExportar || !relatorio.isSuccess || relatorio.isFetching}>
             <Download /> Excel
           </button>
-          <button type="button" onClick={imprimir} disabled={pdf.isPending}>
+          <button type="button" onClick={imprimir} disabled={!podeExportar || !relatorio.isSuccess || relatorio.isFetching || pdf.isPending}>
             <Download /> {pdf.isPending ? "Gerando PDF..." : "PDF/Imprimir"}
           </button>
         </div>
       </form>
+      {relatorio.isFetching && <p role="status">Consultando relatório...</p>}
+      {relatorio.isError && <p role="alert">Não foi possível carregar o relatório. {relatorio.error.message} <button type="button" onClick={() => void relatorio.refetch()}>Tentar novamente</button></p>}
       <div className="report-metrics">
         <article>
           <small>

@@ -55,9 +55,15 @@ const requireEffectivePermission = t.middleware(async (opts) => {
   const { ctx, next } = opts;
   if (!ctx.user) throw new TRPCError({ code: "UNAUTHORIZED", message: UNAUTHED_ERR_MSG });
   const target = permissionTargetForProcedure(opts.path, opts.type);
+  if (target.resource === "alimentacao" && opts.path.startsWith("alimentacao.salvar")) {
+    const input = await opts.getRawInput();
+    if (input && typeof input === "object" && "id" in input && input.id !== undefined) {
+      target.action = "update";
+    }
+  }
   if (!isCommercialHomologation()) {
-    if (target.resource === "licitacoes") {
-      await assertPermission(ctx.user, "licitacoes", "access");
+    if (target.resource === "licitacoes" || target.resource === "alimentacao") {
+      await assertPermission(ctx.user, target.resource, "access");
     }
     await assertPermission(ctx.user, target.resource, target.action);
     return next({ ctx: { ...ctx, user: ctx.user } });
@@ -66,12 +72,6 @@ const requireEffectivePermission = t.middleware(async (opts) => {
     return next({ ctx: { ...ctx, user: ctx.user } });
   }
   await assertPermission(ctx.user, target.resource, "access");
-  if (target.resource === "alimentacao" && opts.path.startsWith("alimentacao.salvar")) {
-    const input = await opts.getRawInput();
-    if (input && typeof input === "object" && "id" in input && input.id !== undefined) {
-      target.action = "update";
-    }
-  }
   await assertPermission(ctx.user, target.resource, target.action);
   if (!opts.path.startsWith("alimentacao.") && !opts.path.startsWith("licitacoes.") && ![
     "pedidos.list", "pedidos.page", "pedidos.statusHomologacao", "pedidos.getById",
