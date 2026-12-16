@@ -4,6 +4,7 @@ import { getHomologationPool, isCommercialHomologation } from "./commercial-homo
 
 export const LICITACOES_DOCUMENTOS_ROOT = process.env.LICITACOES_DOCUMENTOS_ROOT
   || "\\\\SERVIDOR\\Dados\\Minasfalto_Licitacoes";
+export const LICITACOES_HABILITACAO_BASE = path.win32.join(LICITACOES_DOCUMENTOS_ROOT, "Habilitação");
 
 function documentKey(absolutePath: string) {
   return path.win32.relative(LICITACOES_DOCUMENTOS_ROOT, absolutePath).replaceAll("\\", "/").toLowerCase();

@@ -47,6 +47,7 @@ import { verifyPassword } from "./password-security";
 import { isLegacyEnvironmentUser } from "./local-login-users";
 import { listAudit } from "./system-audit";
 import {
+  LICITACOES_HABILITACAO_BASE,
   buildLicitacaoDocumentPath,
   createLicitacaoDocumentFolder,
   deleteLicitacaoDocument,
@@ -128,6 +129,10 @@ async function assertLicitacaoDocumentPermission(user: any, write = false) {
   if (isCommercialHomologation()) {
     throw new TRPCError({ code: "FORBIDDEN", message: "Documentos de Licitações está disponível somente no sistema local." });
   }
+  await assertLicitacaoDocumentAccess(user, write);
+}
+
+async function assertLicitacaoDocumentAccess(user: any, write = false) {
   await accessDb.assertPermission(user, "licitacoes", "access");
   const effect = await accessDb.getEffectivePermission(
     user,
@@ -1161,6 +1166,29 @@ export const appRouter = router({
           base64: pdf.buffer.toString("base64"),
         };
       }),
+    habilitacaoBase: router({
+      listar: protectedProcedure.query(async ({ ctx }) => {
+        await assertLicitacaoDocumentAccess(ctx.user);
+        const pasta = await inspectLicitacaoDocumentFolder(LICITACOES_HABILITACAO_BASE);
+        return pasta.entries.filter(entry => entry.type === "file");
+      }),
+      anexar: protectedProcedure
+        .input(z.object({
+          nome: z.string().trim().min(1).max(255),
+          base64: z.string().min(1).max(36_000_000),
+        }))
+        .mutation(async ({ ctx, input }) => {
+          await assertLicitacaoDocumentAccess(ctx.user, true);
+          await ensureLicitacaoDocumentFolder(LICITACOES_HABILITACAO_BASE);
+          return uploadLicitacaoDocument(LICITACOES_HABILITACAO_BASE, "", input.nome, input.base64);
+        }),
+      baixar: protectedProcedure
+        .input(z.object({ nome: z.string().trim().min(1).max(255) }))
+        .mutation(async ({ ctx, input }) => {
+          await assertLicitacaoDocumentAccess(ctx.user);
+          return downloadLicitacaoDocument(LICITACOES_HABILITACAO_BASE, "", input.nome);
+        }),
+    }),
     documentos: router({
       sugerirCaminho: costAccessProcedure
         .input(
