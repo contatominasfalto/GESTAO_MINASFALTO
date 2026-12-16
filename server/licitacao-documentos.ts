@@ -1,10 +1,90 @@
 import { access, mkdir, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { randomUUID } from "node:crypto";
 import { getHomologationPool, isCommercialHomologation } from "./commercial-homologation";
 
 export const LICITACOES_DOCUMENTOS_ROOT = process.env.LICITACOES_DOCUMENTOS_ROOT
   || "\\\\SERVIDOR\\Dados\\Minasfalto_Licitacoes";
 export const LICITACOES_HABILITACAO_BASE = path.win32.join(LICITACOES_DOCUMENTOS_ROOT, "Habilitação");
+const selecoesHabilitacaoRoot = path.win32.join(LICITACOES_DOCUMENTOS_ROOT, ".habilitacao-selecoes");
+const selecoesHabilitacaoPrefix = "@habilitacao-selecoes/";
+
+function arquivoSelecaoHabilitacao(id: number) {
+  return path.win32.join(selecoesHabilitacaoRoot, `${id}.json`);
+}
+
+export async function listarLicitacoesComHabilitacao() {
+  if (isCommercialHomologation()) {
+    const { rows } = await getHomologationPool().query<{ id: number }>(
+      `SELECT substring(caminho FROM char_length($1::text) + 1)::integer AS id
+       FROM licitacoes_app.documentos WHERE starts_with(caminho, $1)
+       AND substring(caminho FROM char_length($1::text) + 1) ~ '^[0-9]+$' AND conteudo IS NOT NULL`,
+      [selecoesHabilitacaoPrefix],
+    );
+    return rows.map(row => row.id);
+  }
+  try {
+    const entries = await readdir(selecoesHabilitacaoRoot);
+    return entries.filter(name => /^\d+\.json$/.test(name)).map(name => Number.parseInt(name, 10));
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
+    throw error;
+  }
+}
+
+export async function lerSelecaoHabilitacao(id: number): Promise<string[]> {
+  if (isCommercialHomologation()) {
+    const { rows: [row] } = await getHomologationPool().query<{ conteudo: Buffer }>(
+      "SELECT conteudo FROM licitacoes_app.documentos WHERE caminho=$1",
+      [`${selecoesHabilitacaoPrefix}${id}`],
+    );
+    return row?.conteudo ? JSON.parse(row.conteudo.toString("utf8")) : [];
+  }
+  try {
+    return JSON.parse(await readFile(arquivoSelecaoHabilitacao(id), "utf8"));
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
+    throw error;
+  }
+}
+
+export async function salvarSelecaoHabilitacao(id: number, nomes: string[]) {
+  const arquivos = await inspectLicitacaoDocumentFolder(LICITACOES_HABILITACAO_BASE);
+  const disponiveis = new Set(arquivos.entries.filter(entry => entry.type === "file").map(entry => entry.name));
+  const selecao = Array.from(new Set(nomes));
+  if (selecao.some(nome => !disponiveis.has(nome))) {
+    throw new Error("A documentação base mudou. Confira a lista e selecione os arquivos novamente.");
+  }
+  const conteudo = JSON.stringify(selecao);
+  if (isCommercialHomologation()) {
+    const pool = getHomologationPool();
+    const key = `${selecoesHabilitacaoPrefix}${id}`;
+    if (selecao.length) {
+      await pool.query(
+        `INSERT INTO licitacoes_app.documentos (caminho, nome, conteudo) VALUES ($1, $2, $3)
+         ON CONFLICT (caminho) DO UPDATE SET conteudo=EXCLUDED.conteudo, atualizado_em=now()`,
+        [key, String(id), Buffer.from(conteudo)],
+      );
+    } else {
+      await pool.query("DELETE FROM licitacoes_app.documentos WHERE caminho=$1", [key]);
+    }
+  } else {
+    const destino = arquivoSelecaoHabilitacao(id);
+    if (selecao.length) {
+      await mkdir(selecoesHabilitacaoRoot, { recursive: true });
+      const temporario = `${destino}.${randomUUID()}.tmp`;
+      try {
+        await writeFile(temporario, conteudo, { flag: "wx" });
+        await rename(temporario, destino);
+      } finally {
+        await rm(temporario, { force: true });
+      }
+    } else {
+      await rm(destino, { force: true });
+    }
+  }
+  return selecao;
+}
 
 function documentKey(absolutePath: string) {
   return path.win32.relative(LICITACOES_DOCUMENTOS_ROOT, absolutePath).replaceAll("\\", "/").toLowerCase();

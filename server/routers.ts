@@ -54,7 +54,10 @@ import {
   downloadLicitacaoDocument,
   ensureLicitacaoDocumentFolder,
   inspectLicitacaoDocumentFolder,
+  lerSelecaoHabilitacao,
+  listarLicitacoesComHabilitacao,
   renameLicitacaoDocument,
+  salvarSelecaoHabilitacao,
   uploadLicitacaoDocument,
 } from "./licitacao-documentos";
 
@@ -1167,6 +1170,28 @@ export const appRouter = router({
         };
       }),
     habilitacaoBase: router({
+      licitacoesComSelecao: protectedProcedure.query(async ({ ctx }) => {
+        await assertLicitacaoDocumentAccess(ctx.user);
+        return listarLicitacoesComHabilitacao();
+      }),
+      selecao: protectedProcedure
+        .input(z.object({ id: z.number().int().positive() }))
+        .query(async ({ ctx, input }) => {
+          await assertLicitacaoDocumentAccess(ctx.user);
+          await db.getLicitacaoDocumentPath(input.id);
+          return lerSelecaoHabilitacao(input.id);
+        }),
+      salvarSelecao: protectedProcedure
+        .input(z.object({
+          id: z.number().int().positive(),
+          nomes: z.array(z.string().min(1).max(255)),
+        }))
+        .mutation(async ({ ctx, input }) => {
+          await assertLicitacaoDocumentAccess(ctx.user, true);
+          await accessDb.assertPermission(ctx.user, "licitacoes", "update");
+          await db.getLicitacaoDocumentPath(input.id);
+          return salvarSelecaoHabilitacao(input.id, input.nomes);
+        }),
       listar: protectedProcedure.query(async ({ ctx }) => {
         await assertLicitacaoDocumentAccess(ctx.user);
         const pasta = await inspectLicitacaoDocumentFolder(LICITACOES_HABILITACAO_BASE);

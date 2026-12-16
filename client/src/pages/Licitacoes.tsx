@@ -48,7 +48,7 @@ const cidadesMg = [
 ];
 
 type Licitacao = any;
-type ActiveModal = "menu" | "licitacao" | "status" | "plataforma" | "vendedor" | "entrega" | "ata" | "relatorios" | "documentos" | "habilitacaoBase" | null;
+type ActiveModal = "menu" | "licitacao" | "status" | "plataforma" | "vendedor" | "entrega" | "ata" | "relatorios" | "documentos" | "habilitacaoBase" | "habilitacaoLicitacao" | null;
 type PanelTab = "geral" | "adjudicadas";
 type SortDirection = "asc" | "desc";
 
@@ -455,6 +455,8 @@ export default function Licitacoes() {
   const documentosFileInput = useRef<HTMLInputElement | null>(null);
   const habilitacaoFileInput = useRef<HTMLInputElement | null>(null);
   const [operacaoHabilitacao, setOperacaoHabilitacao] = useState("");
+  const [selecionandoHabilitacao, setSelecionandoHabilitacao] = useState(false);
+  const [selecaoHabilitacao, setSelecaoHabilitacao] = useState<string[] | null>(null);
   const documentosFolderInput = useRef<HTMLInputElement | null>(null);
   const [importandoDocumentos, setImportandoDocumentos] = useState(false);
   const [documentoVisualizado, setDocumentoVisualizado] = useState<{ nome: string; tipo: string; url: string } | null>(null);
@@ -513,7 +515,24 @@ export default function Licitacoes() {
     { enabled: canViewDocuments && modal === "documentos" && Boolean(documentosLicitacao?.pastaDocumentos) },
   );
   const habilitacao = trpc.licitacoes.habilitacaoBase.listar.useQuery(undefined, {
-    enabled: canViewHabilitacao && modal === "habilitacaoBase",
+    enabled: canViewHabilitacao && (modal === "habilitacaoBase" || selecionandoHabilitacao),
+  });
+  const licitacoesComHabilitacao = trpc.licitacoes.habilitacaoBase.licitacoesComSelecao.useQuery(undefined, {
+    enabled: canViewHabilitacao,
+  });
+  const idsComHabilitacao = useMemo(() => new Set(licitacoesComHabilitacao.data), [licitacoesComHabilitacao.data]);
+  const habilitacaoLicitacaoId = selecionandoHabilitacao ? editingLicitacao?.id : documentosLicitacao?.id;
+  const documentosSelecionados = trpc.licitacoes.habilitacaoBase.selecao.useQuery({ id: habilitacaoLicitacaoId ?? 0 }, {
+    enabled: canViewHabilitacao && Boolean(habilitacaoLicitacaoId) && (selecionandoHabilitacao || modal === "habilitacaoLicitacao"),
+  });
+  const salvarHabilitacao = trpc.licitacoes.habilitacaoBase.salvarSelecao.useMutation({
+    onSuccess(nomes, { id }) {
+      utils.licitacoes.habilitacaoBase.selecao.setData({ id }, nomes);
+      void licitacoesComHabilitacao.refetch();
+      setSelecionandoHabilitacao(false);
+      toast.success("Seleção de documentos salva.");
+    },
+    onError(error) { toast.error(error.message); },
   });
   const anexarHabilitacao = trpc.licitacoes.habilitacaoBase.anexar.useMutation();
   const baixarHabilitacao = trpc.licitacoes.habilitacaoBase.baixar.useMutation();
@@ -731,14 +750,14 @@ export default function Licitacoes() {
       columns.splice(4, 0, ["horaInicioDisputa", "Hora Início Disputa"], ["plataformaNome", "Link Plat. Pregão"]);
     }
 
-    if (canViewDocuments) columns.unshift(["pastaDocumentos", "Docs"]);
+    if (canViewHabilitacao) columns.unshift(["pastaDocumentos", "Docs"]);
 
     if (panelTab === "adjudicadas") {
       columns.push(["statusContrato", "Status Contrato"], ["ataVendedorNome", "Ata Vendedor"], ["ataControle", "Ata"]);
     }
 
     return columns;
-  }, [panelTab, canViewDocuments]);
+  }, [panelTab, canViewHabilitacao]);
   const licitacaoTableColumnCount = licitacaoTableColumns.length + 1;
   const rows = useMemo(() => {
     const visibleColumnKeys = new Set(licitacaoTableColumns.map(([key]) => key));
@@ -872,6 +891,7 @@ export default function Licitacoes() {
       return;
     }
     setEditingLicitacao(registroCompleto);
+    setSelecionandoHabilitacao(false);
     setLicitacaoForm(registroCompleto ? {
       ...emptyLicitacao,
       ...registroCompleto,
@@ -985,28 +1005,47 @@ export default function Licitacoes() {
     }
   };
 
-  const baixarPastaHabilitacao = async () => {
+  const salvarDownloadHabilitacao = (arquivo: Blob, nome: string) => {
+    const url = URL.createObjectURL(arquivo);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = nome;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  };
+
+  const baixarPastaHabilitacao = async (somenteSelecionados = false) => {
     if (operacaoHabilitacao) return;
     setOperacaoHabilitacao("Preparando download...");
     try {
       const { default: JSZip } = await import("jszip");
-      const { data: arquivos } = await habilitacao.refetch({ throwOnError: true });
+      const nomes = somenteSelecionados
+        ? (await documentosSelecionados.refetch({ throwOnError: true })).data
+        : (await habilitacao.refetch({ throwOnError: true })).data?.map(arquivo => arquivo.name);
       const zip = new JSZip();
-      for (const arquivo of arquivos ?? []) {
-        const { base64 } = await baixarHabilitacao.mutateAsync({ nome: arquivo.name });
-        zip.file(`Habilitação/${arquivo.name}`, base64, { base64: true });
+      const pasta = zip.folder("Habilitação")!;
+      for (const nome of nomes ?? []) {
+        const { base64 } = await baixarHabilitacao.mutateAsync({ nome });
+        pasta.file(nome, base64, { base64: true });
       }
-      zip.folder("Habilitação");
-      const url = URL.createObjectURL(await zip.generateAsync({ type: "blob" }));
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = "Habilitação.zip";
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      salvarDownloadHabilitacao(await zip.generateAsync({ type: "blob" }), "Habilitação.zip");
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Não foi possível baixar a pasta.");
+    } finally {
+      setOperacaoHabilitacao("");
+    }
+  };
+
+  const baixarDocumentoSelecionado = async (nome: string) => {
+    setOperacaoHabilitacao("Baixando arquivo...");
+    try {
+      const { base64 } = await baixarHabilitacao.mutateAsync({ nome });
+      const bytes = Uint8Array.from(atob(base64), char => char.charCodeAt(0));
+      salvarDownloadHabilitacao(new Blob([bytes]), nome);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Não foi possível baixar o documento.");
     } finally {
       setOperacaoHabilitacao("");
     }
@@ -1387,8 +1426,8 @@ export default function Licitacoes() {
                   onClick={() => setSelectedTableLicitacaoId(licitacao.id)}
                   onDoubleClick={() => { if (canUpdate) openLicitacaoForm(licitacao); }}
                 >
-                  {canViewDocuments && <td className="licitacao-col-pastaDocumentos">
-                    {licitacao.pastaDocumentos ? (
+                  {canViewHabilitacao && <td className="licitacao-col-pastaDocumentos">
+                    {idsComHabilitacao.has(licitacao.id) || (canViewDocuments && licitacao.pastaDocumentos) ? (
                       <button
                         type="button"
                         className="mini-icon-button licitacao-folder-button"
@@ -1398,7 +1437,7 @@ export default function Licitacoes() {
                           setDocumentosLicitacao(licitacao);
                           setDocumentosCaminho("");
                           setDocumentoRenomeando(null);
-                          setModal("documentos");
+                          setModal(idsComHabilitacao.has(licitacao.id) ? "habilitacaoLicitacao" : "documentos");
                         }}
                       ><FolderOpen size={15} /></button>
                     ) : <span>-</span>}
@@ -1610,20 +1649,17 @@ export default function Licitacoes() {
                   ? "Itens alterados: ao salvar, o valor inicial do contrato será atualizado para a soma dos itens."
                   : `Cadastro anterior — item: ${editingLicitacao.item || "não informado"}. Valores originais preservados. Alterar os itens recalcula o contrato; editar os demais campos mantém o valor histórico.`
                 : undefined} />
-            {canViewDocuments && <label className="licitacao-field licitacao-documentos-field">
-              <span>Pasta de documentos da licitação</span>
-              <span className="licitacao-documentos-controls">
-                <input
-                  value={licitacaoForm.pastaDocumentos || ""}
-                  readOnly={!canManageDocuments}
-                  onChange={(event) => setLicitacaoForm((current: any) => ({ ...current, pastaDocumentos: event.target.value }))}
-                  maxLength={1024}
-                  placeholder="\\SERVIDOR\Dados\Minasfalto_Licitacoes\ano\data_cidade"
-                />
-                {canManageDocuments && <button type="button" className="desktop-action" disabled={preparandoPastaLocal} onClick={() => void prepararPastaLocal(licitacaoForm.pastaDocumentos?.trim() || undefined)}><FolderOpen size={14} /> Criar pasta no PC</button>}
-              </span>
-              <small>{canManageDocuments ? "Escolha onde criar a pasta no PC. Ao salvar, o sistema também vincula a pasta de documentos da licitação." : "Pasta disponível somente para consulta."}</small>
-            </label>}
+            {canManageHabilitacao && canUpdate && editingLicitacao && (
+              <div className="licitacao-field licitacao-documentos-field">
+                <span>Pasta de documentos da licitação</span>
+                <div className="licitacao-documentos-controls">
+                  <button type="button" className="desktop-action" onClick={() => {
+                    setSelecaoHabilitacao(null);
+                    setSelecionandoHabilitacao(true);
+                  }}><FolderOpen size={14} /> Selecionar documentos de habilitação</button>
+                </div>
+              </div>
+            )}
             <label className="licitacao-field licitacao-observacoes-field">
               <span>Observações gerais</span>
               <textarea
@@ -1638,6 +1674,73 @@ export default function Licitacoes() {
             <button className="desktop-action" onClick={() => setModal(null)}><X size={14} /> Cancelar</button>
             <button className="desktop-action primary" onClick={submitLicitacao}><Save size={14} /> Salvar</button>
           </footer>
+        </SimpleModal>
+      )}
+
+      {canManageHabilitacao && canUpdate && modal === "licitacao" && selecionandoHabilitacao && editingLicitacao && (
+        <SimpleModal title="Selecionar documentos de habilitação" nested wide onClose={() => {
+          if (!salvarHabilitacao.isPending) setSelecionandoHabilitacao(false);
+        }}>
+          <section className="licitacao-documentos-modal">
+            <TableViewport className="licitacao-documentos-lista">
+              {habilitacao.isError || documentosSelecionados.isError ? (
+                <p role="alert">Não foi possível carregar os documentos ou a seleção salva.</p>
+              ) : !habilitacao.isSuccess || !documentosSelecionados.isSuccess ? <p>Consultando documentos...</p> : !habilitacao.data.length ? (
+                <p>Nenhum documento anexado na Habilitação Base.</p>
+              ) : (
+                <table className="desktop-table">
+                  <thead><tr><th>Selecionar</th><th>Arquivo</th><th>Tamanho</th></tr></thead>
+                  <tbody>{habilitacao.data.map(arquivo => {
+                    const nomes = selecaoHabilitacao ?? documentosSelecionados.data;
+                    return <tr key={arquivo.name}>
+                      <td><input type="checkbox" aria-label={`Selecionar ${arquivo.name}`} checked={nomes.includes(arquivo.name)}
+                        disabled={salvarHabilitacao.isPending}
+                        onChange={event => setSelecaoHabilitacao(event.currentTarget.checked
+                          ? [...nomes, arquivo.name]
+                          : nomes.filter(nome => nome !== arquivo.name))} /></td>
+                      <td>{arquivo.name}</td><td>{formatarTamanhoDocumento(arquivo.size)}</td>
+                    </tr>;
+                  })}</tbody>
+                </table>
+              )}
+            </TableViewport>
+          </section>
+          <footer className="licitacao-modal-actions">
+            <button type="button" className="desktop-action" disabled={salvarHabilitacao.isPending} onClick={() => setSelecionandoHabilitacao(false)}>Cancelar</button>
+            <button type="button" className="desktop-action primary"
+              disabled={salvarHabilitacao.isPending || !documentosSelecionados.isSuccess || !habilitacao.isSuccess}
+              onClick={() => salvarHabilitacao.mutate({
+                id: editingLicitacao.id,
+                nomes: (selecaoHabilitacao ?? documentosSelecionados.data ?? []).filter(nome => habilitacao.data?.some(arquivo => arquivo.name === nome)),
+              })}><Save size={14} /> {salvarHabilitacao.isPending ? "Salvando..." : "Salvar escolha"}</button>
+          </footer>
+        </SimpleModal>
+      )}
+
+      {canViewHabilitacao && modal === "habilitacaoLicitacao" && documentosLicitacao && (
+        <SimpleModal title={`Habilitação – ${documentosLicitacao.orgao} – ${documentosLicitacao.cidade}`} wide onClose={() => setModal(null)}>
+          <section className="licitacao-documentos-modal">
+            <div className="licitacao-documentos-toolbar">
+              <button type="button" className="desktop-action primary"
+                disabled={Boolean(operacaoHabilitacao) || !documentosSelecionados.data?.length}
+                onClick={() => void baixarPastaHabilitacao(true)}><Download size={14} /> Baixar pasta Habilitação</button>
+            </div>
+            {operacaoHabilitacao && <p role="status">{operacaoHabilitacao}</p>}
+            <TableViewport className="licitacao-documentos-lista">
+              {documentosSelecionados.isError ? <p role="alert">Não foi possível consultar os documentos da licitação.</p>
+                : documentosSelecionados.isLoading ? <p>Consultando documentos...</p>
+                : !documentosSelecionados.data?.length ? <p>Nenhum documento selecionado.</p>
+                : <table className="desktop-table">
+                  <thead><tr><th>Arquivo</th><th>Ações</th></tr></thead>
+                  <tbody>{documentosSelecionados.data.map(nome => (
+                    <tr key={nome}><td>{nome}</td><td>
+                      <button type="button" className="mini-icon-button" aria-label={`Baixar ${nome}`}
+                        disabled={Boolean(operacaoHabilitacao)} onClick={() => void baixarDocumentoSelecionado(nome)}><Download size={14} /></button>
+                    </td></tr>
+                  ))}</tbody>
+                </table>}
+            </TableViewport>
+          </section>
         </SimpleModal>
       )}
 
