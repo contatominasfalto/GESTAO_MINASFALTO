@@ -49,6 +49,7 @@ import { listAudit } from "./system-audit";
 import {
   LICITACOES_HABILITACAO_BASE,
   buildLicitacaoDocumentPath,
+  baixarVersaoHabilitacao,
   createLicitacaoDocumentFolder,
   deleteLicitacaoDocument,
   downloadLicitacaoDocument,
@@ -1170,6 +1171,13 @@ export const appRouter = router({
         };
       }),
     habilitacaoBase: router({
+      baixarSelecionado: protectedProcedure
+        .input(z.object({ id: z.number().int().positive(), nome: z.string().min(1).max(255) }))
+        .mutation(async ({ ctx, input }) => {
+          await assertLicitacaoDocumentAccess(ctx.user);
+          await db.getLicitacaoDocumentPath(input.id);
+          return baixarVersaoHabilitacao(input.id, input.nome);
+        }),
       licitacoesComSelecao: protectedProcedure.query(async ({ ctx }) => {
         await assertLicitacaoDocumentAccess(ctx.user);
         return listarLicitacoesComHabilitacao();

@@ -1,6 +1,6 @@
 import { access, mkdir, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { getHomologationPool, isCommercialHomologation } from "./commercial-homologation";
 
 export const LICITACOES_DOCUMENTOS_ROOT = process.env.LICITACOES_DOCUMENTOS_ROOT
@@ -8,6 +8,8 @@ export const LICITACOES_DOCUMENTOS_ROOT = process.env.LICITACOES_DOCUMENTOS_ROOT
 export const LICITACOES_HABILITACAO_BASE = path.win32.join(LICITACOES_DOCUMENTOS_ROOT, "Habilitação");
 const selecoesHabilitacaoRoot = path.win32.join(LICITACOES_DOCUMENTOS_ROOT, ".habilitacao-selecoes");
 const selecoesHabilitacaoPrefix = "@habilitacao-selecoes/";
+const versoesHabilitacaoPrefix = "@habilitacao-versoes/";
+type DocumentoSelecionado = { nome: string; hash: string } | string;
 
 function arquivoSelecaoHabilitacao(id: number) {
   return path.win32.join(selecoesHabilitacaoRoot, `${id}.json`);
@@ -32,7 +34,7 @@ export async function listarLicitacoesComHabilitacao() {
   }
 }
 
-export async function lerSelecaoHabilitacao(id: number): Promise<string[]> {
+async function lerManifestoHabilitacao(id: number): Promise<DocumentoSelecionado[]> {
   if (isCommercialHomologation()) {
     const { rows: [row] } = await getHomologationPool().query<{ conteudo: Buffer }>(
       "SELECT conteudo FROM licitacoes_app.documentos WHERE caminho=$1",
@@ -48,14 +50,76 @@ export async function lerSelecaoHabilitacao(id: number): Promise<string[]> {
   }
 }
 
+function nomeSelecionado(documento: DocumentoSelecionado) {
+  return typeof documento === "string" ? documento : documento.nome;
+}
+
+export async function lerSelecaoHabilitacao(id: number) {
+  return (await lerManifestoHabilitacao(id)).map(nomeSelecionado);
+}
+
+async function guardarVersaoHabilitacao(nome: string) {
+  const arquivo = await downloadLicitacaoDocument(LICITACOES_HABILITACAO_BASE, "", nome);
+  const bytes = Buffer.from(arquivo.base64, "base64");
+  const hash = createHash("sha256").update(bytes).digest("hex");
+  if (isCommercialHomologation()) {
+    await getHomologationPool().query(
+      "INSERT INTO licitacoes_app.documentos (caminho,nome,conteudo) VALUES ($1,$2,$3) ON CONFLICT (caminho) DO NOTHING",
+      [`${versoesHabilitacaoPrefix}${hash}`, hash, bytes],
+    );
+  } else {
+    const pasta = path.win32.join(selecoesHabilitacaoRoot, "versoes");
+    await mkdir(pasta, { recursive: true });
+    const temporario = path.win32.join(pasta, `${randomUUID()}.tmp`);
+    try {
+      await writeFile(temporario, bytes, { flag: "wx" });
+      await rename(temporario, path.win32.join(pasta, hash));
+    } finally {
+      await rm(temporario, { force: true });
+    }
+  }
+  return { nome, hash };
+}
+
+export async function baixarVersaoHabilitacao(id: number, nome: string) {
+  const documento = (await lerManifestoHabilitacao(id)).find(item => nomeSelecionado(item) === nome);
+  if (!documento) throw new Error("Documento não vinculado à licitação.");
+  if (typeof documento === "string") {
+    throw new Error("Esta seleção foi salva antes do controle de versões. Confira o arquivo na Base e salve a escolha novamente.");
+  }
+  if (!/^[a-f0-9]{64}$/.test(documento.hash)) throw new Error("Versão de documento inválida.");
+  let bytes: Buffer | undefined;
+  if (isCommercialHomologation()) {
+    const { rows: [row] } = await getHomologationPool().query<{ conteudo: Buffer }>(
+      "SELECT conteudo FROM licitacoes_app.documentos WHERE caminho=$1",
+      [`${versoesHabilitacaoPrefix}${documento.hash}`],
+    );
+    bytes = row?.conteudo;
+  } else {
+    bytes = await readFile(path.win32.join(selecoesHabilitacaoRoot, "versoes", documento.hash));
+  }
+  if (!bytes) throw new Error("Versão do documento não encontrada.");
+  return { name: nome, mimeType: mimeTypeFor(nome), base64: bytes.toString("base64") };
+}
+
 export async function salvarSelecaoHabilitacao(id: number, nomes: string[]) {
   const arquivos = await inspectLicitacaoDocumentFolder(LICITACOES_HABILITACAO_BASE);
   const disponiveis = new Set(arquivos.entries.filter(entry => entry.type === "file").map(entry => entry.name));
+  const anteriores = new Map((await lerManifestoHabilitacao(id)).map(item => [nomeSelecionado(item), item]));
   const selecao = Array.from(new Set(nomes));
-  if (selecao.some(nome => !disponiveis.has(nome))) {
+  if (selecao.some(nome => !anteriores.has(nome) && !disponiveis.has(nome))) {
     throw new Error("A documentação base mudou. Confira a lista e selecione os arquivos novamente.");
   }
-  const conteudo = JSON.stringify(selecao);
+  const manifesto: DocumentoSelecionado[] = [];
+  for (const nome of selecao) {
+    const anterior = anteriores.get(nome);
+    if (anterior && (typeof anterior !== "string" || !disponiveis.has(nome))) {
+      manifesto.push(anterior);
+    } else {
+      manifesto.push(await guardarVersaoHabilitacao(nome));
+    }
+  }
+  const conteudo = JSON.stringify(manifesto);
   if (isCommercialHomologation()) {
     const pool = getHomologationPool();
     const key = `${selecoesHabilitacaoPrefix}${id}`;

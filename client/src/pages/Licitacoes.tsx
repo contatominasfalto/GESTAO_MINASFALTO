@@ -525,7 +525,8 @@ export default function Licitacoes() {
   const documentosSelecionados = trpc.licitacoes.habilitacaoBase.selecao.useQuery({ id: habilitacaoLicitacaoId ?? 0 }, {
     enabled: canViewHabilitacao && Boolean(habilitacaoLicitacaoId) && (selecionandoHabilitacao || modal === "habilitacaoLicitacao"),
   });
-  const nomesDisponiveis = (habilitacao.data ?? []).map(arquivo => arquivo.name);
+  const basePorNome = new Map((habilitacao.data ?? []).map(arquivo => [arquivo.name, arquivo]));
+  const nomesDisponiveis = Array.from(new Set([...Array.from(basePorNome.keys()), ...(documentosSelecionados.data ?? [])]));
   const nomesSelecionados = new Set(selecaoHabilitacao ?? documentosSelecionados.data ?? []);
   const totalSelecionado = nomesDisponiveis.filter(nome => nomesSelecionados.has(nome)).length;
   const todosSelecionados = nomesDisponiveis.length > 0 && totalSelecionado === nomesDisponiveis.length;
@@ -540,6 +541,7 @@ export default function Licitacoes() {
   });
   const anexarHabilitacao = trpc.licitacoes.habilitacaoBase.anexar.useMutation();
   const baixarHabilitacao = trpc.licitacoes.habilitacaoBase.baixar.useMutation();
+  const baixarHabilitacaoSelecionada = trpc.licitacoes.habilitacaoBase.baixarSelecionado.useMutation();
   const ata = trpc.licitacoes.ata.get.useQuery(
     { licitacaoId: selectedLicitacao?.id || 0 },
     { enabled: modal === "ata" && Boolean(selectedLicitacao?.id) },
@@ -1031,7 +1033,9 @@ export default function Licitacoes() {
       const zip = new JSZip();
       const pasta = zip.folder("Habilitação")!;
       for (const nome of nomes ?? []) {
-        const { base64 } = await baixarHabilitacao.mutateAsync({ nome });
+        const { base64 } = somenteSelecionados
+          ? await baixarHabilitacaoSelecionada.mutateAsync({ id: documentosLicitacao.id, nome })
+          : await baixarHabilitacao.mutateAsync({ nome });
         pasta.file(nome, base64, { base64: true });
       }
       salvarDownloadHabilitacao(await zip.generateAsync({ type: "blob" }), "Habilitação.zip");
@@ -1045,7 +1049,7 @@ export default function Licitacoes() {
   const baixarDocumentoSelecionado = async (nome: string) => {
     setOperacaoHabilitacao("Baixando arquivo...");
     try {
-      const { base64 } = await baixarHabilitacao.mutateAsync({ nome });
+      const { base64 } = await baixarHabilitacaoSelecionada.mutateAsync({ id: documentosLicitacao.id, nome });
       const bytes = Uint8Array.from(atob(base64), char => char.charCodeAt(0));
       salvarDownloadHabilitacao(new Blob([bytes]), nome);
     } catch (error) {
@@ -1689,7 +1693,7 @@ export default function Licitacoes() {
             <TableViewport className="licitacao-documentos-lista">
               {habilitacao.isError || documentosSelecionados.isError ? (
                 <p role="alert">Não foi possível carregar os documentos ou a seleção salva.</p>
-              ) : !habilitacao.isSuccess || !documentosSelecionados.isSuccess ? <p>Consultando documentos...</p> : !habilitacao.data.length ? (
+              ) : !habilitacao.isSuccess || !documentosSelecionados.isSuccess ? <p>Consultando documentos...</p> : !nomesDisponiveis.length ? (
                 <p>Nenhum documento anexado na Habilitação Base.</p>
               ) : (
                 <table className="desktop-table">
@@ -1702,15 +1706,16 @@ export default function Licitacoes() {
                       {" "}Selecionar
                     </label>
                   </th><th>Arquivo</th><th>Tamanho</th></tr></thead>
-                  <tbody>{habilitacao.data.map(arquivo => {
+                  <tbody>{nomesDisponiveis.map(nome => {
                     const nomes = selecaoHabilitacao ?? documentosSelecionados.data;
-                    return <tr key={arquivo.name}>
-                      <td><input type="checkbox" aria-label={`Selecionar ${arquivo.name}`} checked={nomes.includes(arquivo.name)}
+                    const arquivo = basePorNome.get(nome);
+                    return <tr key={nome}>
+                      <td><input type="checkbox" aria-label={`Selecionar ${nome}`} checked={nomes.includes(nome)}
                         disabled={salvarHabilitacao.isPending}
                         onChange={event => setSelecaoHabilitacao(event.currentTarget.checked
-                          ? [...nomes, arquivo.name]
-                          : nomes.filter(nome => nome !== arquivo.name))} /></td>
-                      <td>{arquivo.name}</td><td>{formatarTamanhoDocumento(arquivo.size)}</td>
+                          ? [...nomes, nome]
+                          : nomes.filter(selecionado => selecionado !== nome))} /></td>
+                      <td>{nome}{!arquivo && " (fora da Base atual)"}</td><td>{formatarTamanhoDocumento(arquivo?.size ?? null)}</td>
                     </tr>;
                   })}</tbody>
                 </table>
@@ -1723,7 +1728,7 @@ export default function Licitacoes() {
               disabled={salvarHabilitacao.isPending || !documentosSelecionados.isSuccess || !habilitacao.isSuccess}
               onClick={() => salvarHabilitacao.mutate({
                 id: editingLicitacao.id,
-                nomes: (selecaoHabilitacao ?? documentosSelecionados.data ?? []).filter(nome => habilitacao.data?.some(arquivo => arquivo.name === nome)),
+                nomes: selecaoHabilitacao ?? documentosSelecionados.data ?? [],
               })}><Save size={14} /> {salvarHabilitacao.isPending ? "Salvando..." : "Salvar escolha"}</button>
           </footer>
         </SimpleModal>
