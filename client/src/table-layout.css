@@ -31,10 +31,10 @@ body {
 }
 
 .table-viewport-body > table {
-  /* Legacy grids set fixed widths. Size from the rendered cells instead. */
+  /* Fill the viewport, while letting wide tables scroll at their intrinsic width. */
   table-layout: auto !important;
   width: var(--table-content-width, max-content) !important;
-  min-width: 0 !important;
+  min-width: 100% !important;
   max-width: none !important;
 }
 
