@@ -12,7 +12,7 @@ if errorlevel 1 (
   exit /b 1
 )
 
-node scripts\launch-local.mjs --demo
+node scripts\launch-local.mjs
 set "EXIT_CODE=%ERRORLEVEL%"
 
 if not "%EXIT_CODE%"=="0" (

@@ -3,7 +3,6 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const isDemo = process.argv.includes("--demo");
 
 function getNpmInvocation(args) {
   if (process.platform === "win32") {
@@ -58,12 +57,11 @@ function openBrowser(url) {
 }
 
 async function startServer() {
-  const modeLabel = isDemo ? " em modo demonstrativo" : "";
-  console.log(`\n==> Iniciando o Minasfalto Controle Comercial${modeLabel}`);
+  console.log("\n==> Iniciando o Minasfalto Controle Comercial em modo demonstrativo");
   console.log("Mantenha esta janela aberta enquanto estiver usando o sistema.");
   console.log("Para encerrar, pressione Ctrl+C.\n");
 
-  const command = getNpmInvocation(["run", isDemo ? "start:demo" : "start:local"]);
+  const command = getNpmInvocation(["run", "start:demo"]);
   const child = spawn(command[0], command[1], {
     cwd: projectRoot,
     env: process.env,
@@ -110,12 +108,7 @@ async function startServer() {
 }
 
 try {
-  if (!isDemo) {
-    await runNpm(["run", "env:check"], "Validando configuracao");
-    await runNpm(["run", "db:test"], "Testando conexao com o MySQL");
-  } else {
-    console.log("\n==> Modo demonstrativo: usando dados temporarios sem MySQL");
-  }
+  console.log("\n==> Modo demonstrativo: usando dados temporarios sem MySQL");
   await runNpm(["run", "build"], "Compilando a aplicacao");
   await startServer();
 } catch (error) {
