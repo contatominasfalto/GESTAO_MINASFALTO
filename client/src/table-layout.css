@@ -30,6 +30,36 @@ body {
   display: none;
 }
 
+.table-viewport-body > table {
+  /* Legacy grids set fixed widths. Size from the rendered cells instead. */
+  table-layout: auto !important;
+  width: var(--table-content-width, max-content) !important;
+  min-width: 0 !important;
+  max-width: none !important;
+}
+
+.table-viewport-body > table > :is(thead, tbody, tfoot) > tr > :is(th, td):not([colspan]) {
+  width: auto !important;
+  min-width: 0 !important;
+  max-width: var(--table-cell-max-width, 42ch) !important;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.table-viewport-body > table > tbody > tr > .desktop-status {
+  display: var(--table-status-display, table-cell);
+}
+
+.table-viewport-body .desktop-client > span {
+  max-width: none;
+}
+
+.table-viewport-body > table .licitacao-filter-row input {
+  /* A filter should follow its column, without contributing its own intrinsic width. */
+  contain: inline-size;
+  min-width: 0;
+}
+
 .table-viewport-body:focus-visible,
 .table-viewport-rail:focus-visible {
   outline: 2px solid var(--sap-accent, #005ea2);

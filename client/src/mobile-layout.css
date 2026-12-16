@@ -52,6 +52,9 @@
   .table-viewport-cards .table-viewport-rail { display: none; }
 
   .table-viewport-cards .table-viewport-body > table {
+    --table-content-width: 100%;
+    --table-cell-max-width: none;
+    --table-status-display: block;
     display: block;
     width: 100%;
     min-width: 0;
