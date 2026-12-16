@@ -525,6 +525,10 @@ export default function Licitacoes() {
   const documentosSelecionados = trpc.licitacoes.habilitacaoBase.selecao.useQuery({ id: habilitacaoLicitacaoId ?? 0 }, {
     enabled: canViewHabilitacao && Boolean(habilitacaoLicitacaoId) && (selecionandoHabilitacao || modal === "habilitacaoLicitacao"),
   });
+  const nomesDisponiveis = (habilitacao.data ?? []).map(arquivo => arquivo.name);
+  const nomesSelecionados = new Set(selecaoHabilitacao ?? documentosSelecionados.data ?? []);
+  const totalSelecionado = nomesDisponiveis.filter(nome => nomesSelecionados.has(nome)).length;
+  const todosSelecionados = nomesDisponiveis.length > 0 && totalSelecionado === nomesDisponiveis.length;
   const salvarHabilitacao = trpc.licitacoes.habilitacaoBase.salvarSelecao.useMutation({
     onSuccess(nomes, { id }) {
       utils.licitacoes.habilitacaoBase.selecao.setData({ id }, nomes);
@@ -1689,7 +1693,15 @@ export default function Licitacoes() {
                 <p>Nenhum documento anexado na Habilitação Base.</p>
               ) : (
                 <table className="desktop-table">
-                  <thead><tr><th>Selecionar</th><th>Arquivo</th><th>Tamanho</th></tr></thead>
+                  <thead><tr><th>
+                    <label>
+                      <input type="checkbox" aria-label="Selecionar todos os documentos" checked={todosSelecionados}
+                        ref={input => { if (input) input.indeterminate = totalSelecionado > 0 && !todosSelecionados; }}
+                        disabled={salvarHabilitacao.isPending}
+                        onChange={event => setSelecaoHabilitacao(event.currentTarget.checked ? nomesDisponiveis : [])} />
+                      {" "}Selecionar
+                    </label>
+                  </th><th>Arquivo</th><th>Tamanho</th></tr></thead>
                   <tbody>{habilitacao.data.map(arquivo => {
                     const nomes = selecaoHabilitacao ?? documentosSelecionados.data;
                     return <tr key={arquivo.name}>
