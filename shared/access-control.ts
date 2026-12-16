@@ -12,7 +12,6 @@ export type PermissionAction =
   | "delete"
   | "export"
   | "import"
-  | "sync"
   | "hop_update"
   | "hop_log"
   | "manage"
@@ -59,7 +58,6 @@ export const ACCESS_CATALOG: AccessResource[] = [
     actions: [
       ...crud,
       { key: "import", label: "Importar", write: true },
-      { key: "sync", label: "Sincronizar CRTI", write: true },
     ],
   },
   { key: "estoque", label: "Estoque", route: "/estoque", actions: crud },
@@ -70,7 +68,6 @@ export const ACCESS_CATALOG: AccessResource[] = [
     actions: [
       ...crud,
       { key: "export", label: "Exportar", write: false },
-      { key: "sync", label: "Sincronizar CRTI", write: true },
     ],
   },
   {
@@ -240,9 +237,7 @@ export function permissionTargetForProcedure(
             ? "export"
             : leaf.includes("import")
               ? "import"
-              : leaf.includes("sincron")
-                ? "sync"
-                : "manage";
+              : "manage";
   return { resource, action };
 }
 

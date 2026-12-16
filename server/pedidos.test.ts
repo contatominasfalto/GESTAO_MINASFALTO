@@ -91,27 +91,3 @@ describe("Histórico Database Functions", () => {
     expect(Array.isArray(historico)).toBe(true);
   });
 });
-
-describe("Sincronização CRTI Functions", () => {
-  it("should test CRTI connection", async () => {
-    const { testarConexaoCrti } = await import("./crti-sync");
-    const result = await testarConexaoCrti();
-    expect(result).toHaveProperty("sucesso");
-    expect(result).toHaveProperty("mensagem");
-  });
-
-  it("should import approved pedidos", async () => {
-    const { importarPedidosAprovados } = await import("./crti-sync");
-    const result = await importarPedidosAprovados(60);
-    expect(result).toHaveProperty("sucesso");
-    expect(result).toHaveProperty("pedidosEncontrados");
-    expect(result).toHaveProperty("pedidosImportados");
-  });
-
-  it("should sync completed pedidos", async () => {
-    const { sincronizarPedidosConcluidos } = await import("./crti-sync");
-    const result = await sincronizarPedidosConcluidos(60);
-    expect(result).toHaveProperty("sucesso");
-    expect(result).toHaveProperty("pedidosEncontrados");
-  });
-});

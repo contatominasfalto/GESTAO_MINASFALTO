@@ -68,7 +68,7 @@ describe("controle de acesso", () => {
 
   it("mapeia procedures para recursos e ações estáveis", () => {
     expect(permissionTargetForProcedure("licitacoes.adesoes.create", "mutation")).toEqual({ resource: "licitacoes", action: "create" });
-    expect(permissionTargetForProcedure("crti.sincronizacaoCustosObras", "mutation")).toEqual({ resource: "custo_obras", action: "sync" });
+    expect(permissionTargetForProcedure("crti.ultimaAtualizacao", "query")).toEqual({ resource: "comercial", action: "read" });
   });
 
   it("aplica as permissões específicas das rotas de Licitações", () => {
@@ -99,6 +99,17 @@ describe("controle de acesso", () => {
       expect(legacyProfileEffect(profile, "inicio", "hop_log")).toBe("deny");
       expect(legacyProfileEffect(profile, "inicio", "hop_update")).toBe("deny");
     }
+  });
+
+  it("publica somente as rotas CRTI usadas pelo Hop e pelo painel Comercial", () => {
+    expect(Object.keys(appRouter._def.procedures).filter(path => path.startsWith("crti.")).sort()).toEqual([
+      "crti.cancelarSincronizacaoHop",
+      "crti.estadoSincronizacaoHop",
+      "crti.logSincronizacaoHop",
+      "crti.progressoSincronizacaoHop",
+      "crti.solicitarSincronizacaoHop",
+      "crti.ultimaAtualizacao",
+    ]);
   });
 
   it("payload administrativo inválido é rejeitado por Zod", async () => {

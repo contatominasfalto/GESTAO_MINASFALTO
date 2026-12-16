@@ -20,7 +20,6 @@ import {
 } from "./_core/trpc";
 import { z } from "zod";
 import * as db from "./db";
-import * as crtiSync from "./crti-sync";
 import { cancelCommercialHopUpdate, getCommercialHopStatus, getHopExecutionLog, requestCommercialHopUpdate } from "./commercial-hop-jobs";
 import { createHomologationStock, deleteHomologationStock, listHomologationStock, updateHomologationStock } from "./stock-homologation";
 import {
@@ -110,24 +109,6 @@ function isOAuthEnabled() {
   );
 }
 
-const HIDDEN_COST_PROFILES = new Set([
-  "comercial",
-  "subcomercial",
-  "semicomercial",
-]);
-let costPanelLoginAutomationRunning = false;
-
-function normalizeUserKey(value: unknown) {
-  return String(value || "")
-    .trim()
-    .toLowerCase();
-}
-
-function canAccessCostPanel(value: unknown) {
-  const key = normalizeUserKey(value);
-  return Boolean(key) && !HIDDEN_COST_PROFILES.has(key);
-}
-
 const costAccessProcedure = protectedProcedure;
 
 async function assertLicitacaoDocumentPermission(user: any, write = false) {
@@ -164,36 +145,6 @@ const alimentacaoFiltrosSchema = z.object({
   setor: z.string().max(120).optional(),
   tipo: z.enum(TIPOS_REFEICAO).optional(),
 });
-
-function triggerCostPanelLoginAutomation(username: string) {
-  if (!canAccessCostPanel(username)) return;
-  if (costPanelLoginAutomationRunning) {
-    console.log(
-      `[CustoObras] Automacao pos-login ignorada para ${username}: execucao em andamento`
-    );
-    return;
-  }
-
-  costPanelLoginAutomationRunning = true;
-  void (async () => {
-    try {
-      console.log(`[CustoObras] Automacao pos-login iniciada por ${username}`);
-      const sync = await crtiSync.sincronizacaoCustosObras();
-      console.log(
-        `[CustoObras] CRTI pos-login: obras=${sync.obras.pedidosImportados}/${sync.obras.pedidosAtualizados}, despesas=${sync.despesas.pedidosAtualizados}, custos=${sync.custos.pedidosAtualizados}`
-      );
-      const vinculos = await db.vincularSaidasAutomaticasObras(username);
-      console.log(
-        `[CustoObras] Vinculo automatico pos-login: ${vinculos.vinculadas} vinculada(s), ${vinculos.semPedido} sem pedido`
-      );
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      console.error(`[CustoObras] Erro na automacao pos-login: ${message}`);
-    } finally {
-      costPanelLoginAutomationRunning = false;
-    }
-  })();
-}
 
 // Schema de validação
 const pedidoSchema = z
@@ -619,7 +570,6 @@ export const appRouter = router({
         );
         const cookieOptions = getSessionCookieOptions(ctx.req);
         ctx.res.cookie(COOKIE_NAME, sessionToken, cookieOptions);
-        if (!isCommercialHomologation()) triggerCostPanelLoginAutomation(username);
 
         return { success: true } as const;
       }),
@@ -1813,39 +1763,6 @@ export const appRouter = router({
       isCommercialHomologation() ? getHomologationLastUpdate() : db.getUltimaSincronizacao()
     ),
 
-    testarConexao: protectedProcedure.query(async () => {
-      return crtiSync.testarConexaoCrti();
-    }),
-
-    importarAprovados: protectedProcedure
-      .input(z.object({ dias: z.number().optional() }).optional())
-      .mutation(async ({ input }) => {
-        return crtiSync.importarPedidosAprovados(input?.dias);
-      }),
-
-    sincronizarConcluidos: protectedProcedure
-      .input(z.object({ dias: z.number().optional() }).optional())
-      .mutation(async ({ input }) => {
-        return crtiSync.sincronizarPedidosConcluidos(input?.dias);
-      }),
-
-    sincronizacaoCompleta: protectedProcedure
-      .input(z.object({ dias: z.number().optional() }).optional())
-      .mutation(async ({ input }) => {
-        return crtiSync.sincronizacaoCompleta(input?.dias);
-      }),
-
-    ultimaAtualizacaoObras: protectedProcedure.query(() =>
-      db.getUltimaSincronizacaoObras()
-    ),
-
-    sincronizarPedidosObras: protectedProcedure.mutation(async () => {
-      return crtiSync.sincronizarPedidosObras();
-    }),
-
-    sincronizacaoCustosObras: protectedProcedure.mutation(async () => {
-      return crtiSync.sincronizacaoCustosObras();
-    }),
   }),
 });
 

@@ -473,7 +473,6 @@ export default function CustoObras({ homologation = false }: { homologation?: bo
   const despesas = despesasResult?.items ?? [];
   const despesasTotal = despesasResult?.total ?? 0;
   const despesasTotalPages = despesasResult?.totalPages ?? 1;
-  const { data: ultimaAtualizacao } = trpc.crti.ultimaAtualizacaoObras.useQuery(undefined, { enabled: !homologation });
   const coletaObras = pedidosResult && "coletadoEm" in pedidosResult ? pedidosResult.coletadoEm : null;
   const coletaFinanceira = despesasResult && "coletadoEm" in despesasResult ? despesasResult.coletadoEm : null;
   const modalPedidoId = Number(modalPedido?.id || 0);
@@ -1738,7 +1737,7 @@ export default function CustoObras({ homologation = false }: { homologation?: bo
             />
             <div className="desktop-statusbar">
               <span>
-                {visiblePedidos.length} pedido(s) nesta pagina | Ultima atualizacao: {formatDateTime(homologation ? coletaObras : ultimaAtualizacao)}
+                {visiblePedidos.length} pedido(s) nesta pagina | Ultima atualizacao: {formatDateTime(coletaObras)}
               </span>
               <strong>Usuario: {user?.name ?? "admfull"}</strong>
             </div>
