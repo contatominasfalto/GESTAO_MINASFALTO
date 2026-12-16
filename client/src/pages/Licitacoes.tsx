@@ -454,6 +454,10 @@ export default function Licitacoes() {
   const [deleteDocumentoTarget, setDeleteDocumentoTarget] = useState<{ name: string; type: "folder" | "file" } | null>(null);
   const documentosFileInput = useRef<HTMLInputElement | null>(null);
   const habilitacaoFileInput = useRef<HTMLInputElement | null>(null);
+  const substituirHabilitacaoInput = useRef<HTMLInputElement | null>(null);
+  const arquivoParaSubstituir = useRef("");
+  const [renomearHabilitacao, setRenomearHabilitacao] = useState<{ nome: string; novoNome: string } | null>(null);
+  const [excluirHabilitacao, setExcluirHabilitacao] = useState<string | null>(null);
   const [operacaoHabilitacao, setOperacaoHabilitacao] = useState("");
   const [selecionandoHabilitacao, setSelecionandoHabilitacao] = useState(false);
   const [selecaoHabilitacao, setSelecaoHabilitacao] = useState<string[] | null>(null);
@@ -541,6 +545,7 @@ export default function Licitacoes() {
   });
   const anexarHabilitacao = trpc.licitacoes.habilitacaoBase.anexar.useMutation();
   const baixarHabilitacao = trpc.licitacoes.habilitacaoBase.baixar.useMutation();
+  const alterarHabilitacao = trpc.licitacoes.habilitacaoBase.alterarArquivo.useMutation();
   const baixarHabilitacaoSelecionada = trpc.licitacoes.habilitacaoBase.baixarSelecionado.useMutation();
   const ata = trpc.licitacoes.ata.get.useQuery(
     { licitacaoId: selectedLicitacao?.id || 0 },
@@ -1020,6 +1025,61 @@ export default function Licitacoes() {
     link.click();
     link.remove();
     window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  };
+
+  const abrirArquivoHabilitacao = async (nome: string, baixar = false) => {
+    setOperacaoHabilitacao(baixar ? "Baixando arquivo..." : "Abrindo documento...");
+    try {
+      const arquivo = await baixarHabilitacao.mutateAsync({ nome });
+      const tipo = arquivo.mimeType.split(";")[0];
+      const exibivel = ["application/pdf", "image/jpeg", "image/png", "image/gif", "text/plain", "text/csv"].includes(tipo);
+      const bytes = Uint8Array.from(atob(arquivo.base64), char => char.charCodeAt(0));
+      if (baixar || !exibivel) {
+        if (!baixar) toast.info("Abra o arquivo baixado no Word, Excel ou em outro aplicativo compatível.");
+        salvarDownloadHabilitacao(new Blob([bytes]), nome);
+        return;
+      }
+      const url = URL.createObjectURL(new Blob([bytes], {
+        type: tipo === "text/csv" ? "text/plain;charset=utf-8" : arquivo.mimeType,
+      }));
+      setDocumentoVisualizado({ nome, tipo, url });
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Não foi possível abrir o documento.");
+    } finally {
+      setOperacaoHabilitacao("");
+    }
+  };
+
+  const salvarAlteracaoHabilitacao = async (
+    nome: string,
+    alteracao: { novoNome: string } | File | null,
+  ) => {
+    setOperacaoHabilitacao("Salvando alteração...");
+    try {
+      let dados: { novoNome: string } | { base64: string } | null;
+      if (alteracao instanceof File) {
+        if (!alteracao.size || alteracao.size > 25 * 1024 * 1024) {
+          throw new Error("Selecione um arquivo de até 25 MB com conteúdo.");
+        }
+        const extensao = (arquivo: string) => arquivo.slice(arquivo.lastIndexOf(".")).toLowerCase();
+        if (extensao(nome) !== extensao(alteracao.name)) {
+          throw new Error("Escolha um arquivo com a mesma extensão do original.");
+        }
+        dados = { base64: await arquivoParaBase64(alteracao) };
+      } else {
+        dados = alteracao;
+      }
+      await alterarHabilitacao.mutateAsync({ nome, alteracao: dados });
+      setDocumentoVisualizado(current => current?.nome === nome ? null : current);
+      setRenomearHabilitacao(null);
+      setExcluirHabilitacao(null);
+      await habilitacao.refetch();
+      toast.success(alteracao ? "Arquivo atualizado na Base." : "Arquivo excluído da Base.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Não foi possível alterar o documento.");
+    } finally {
+      setOperacaoHabilitacao("");
+    }
   };
 
   const baixarPastaHabilitacao = async (somenteSelecionados = false) => {
@@ -1762,7 +1822,12 @@ export default function Licitacoes() {
       )}
 
       {canViewHabilitacao && modal === "habilitacaoBase" && (
-        <SimpleModal title="Documentação Habilitação Base" onClose={() => setModal(null)} wide>
+        <SimpleModal title="Documentação Habilitação Base" onClose={() => {
+          if (operacaoHabilitacao) return;
+          setDocumentoVisualizado(null);
+          setRenomearHabilitacao(null);
+          setModal(null);
+        }} wide>
           <section className="licitacao-documentos-modal">
             <div className="licitacao-documentos-toolbar">
               {canManageHabilitacao && <>
@@ -1771,20 +1836,65 @@ export default function Licitacoes() {
                   event.currentTarget.value = "";
                   void enviarHabilitacao(arquivos);
                 }} />
+                <input ref={substituirHabilitacaoInput} type="file" hidden onChange={event => {
+                  const arquivo = event.currentTarget.files?.[0];
+                  event.currentTarget.value = "";
+                  if (arquivo) void salvarAlteracaoHabilitacao(arquivoParaSubstituir.current, arquivo);
+                }} />
                 <button type="button" className="desktop-action primary" disabled={Boolean(operacaoHabilitacao)} onClick={() => habilitacaoFileInput.current?.click()}><Upload size={14} /> Anexar arquivos</button>
               </>}
               <button type="button" className="desktop-action" disabled={Boolean(operacaoHabilitacao) || !habilitacao.isSuccess} onClick={() => void baixarPastaHabilitacao()}><Download size={14} /> Baixar pasta Habilitação</button>
             </div>
             {canManageHabilitacao && <p>Limite de 25 MB por arquivo.</p>}
             {operacaoHabilitacao && <p role="status">{operacaoHabilitacao}</p>}
+            {documentoVisualizado && <section ref={visualizacaoRef} className="licitacao-documentos-preview" aria-label="Visualização do documento">
+              <header>
+                <strong>{documentoVisualizado.nome}</strong>
+                <a className="desktop-action" href={documentoVisualizado.url} download={documentoVisualizado.nome}><Download size={14} /> Baixar</a>
+                <button type="button" className="desktop-action" onClick={() => setDocumentoVisualizado(null)}><X size={14} /> Fechar visualização</button>
+              </header>
+              {documentoVisualizado.tipo.startsWith("image/")
+                ? <img src={documentoVisualizado.url} alt={documentoVisualizado.nome} />
+                : <iframe src={documentoVisualizado.url} title={documentoVisualizado.nome} />}
+            </section>}
             <TableViewport className="licitacao-documentos-lista">
               {habilitacao.isLoading ? <p>Consultando documentos...</p> : habilitacao.isError ? (
                 <p role="alert">Não foi possível consultar os documentos. {habilitacao.error.message}</p>
               ) : !habilitacao.data?.length ? <p>Nenhum documento anexado.</p> : (
                 <table className="desktop-table">
-                  <thead><tr><th>Arquivo</th><th>Tamanho</th></tr></thead>
+                  <thead><tr><th>Arquivo</th><th>Tamanho</th><th>Ações</th></tr></thead>
                   <tbody>{habilitacao.data.map(arquivo => (
-                    <tr key={arquivo.name}><td>{arquivo.name}</td><td>{formatarTamanhoDocumento(arquivo.size)}</td></tr>
+                    <tr key={arquivo.name}>
+                      <td>{renomearHabilitacao?.nome === arquivo.name
+                        ? <input className="licitacao-documentos-rename" aria-label="Novo nome do arquivo" autoFocus
+                          value={renomearHabilitacao.novoNome} onChange={event => setRenomearHabilitacao({ nome: arquivo.name, novoNome: event.target.value })} />
+                        : arquivo.name}</td>
+                      <td>{formatarTamanhoDocumento(arquivo.size)}</td>
+                      <td><span className="licitacao-documentos-actions">
+                        {renomearHabilitacao?.nome === arquivo.name ? <>
+                          <button type="button" title="Salvar nome" aria-label="Salvar nome" disabled={Boolean(operacaoHabilitacao) || !renomearHabilitacao.novoNome.trim()}
+                            onClick={() => void salvarAlteracaoHabilitacao(arquivo.name, { novoNome: renomearHabilitacao.novoNome })}><Save size={14} /></button>
+                          <button type="button" title="Cancelar edição" aria-label="Cancelar edição" disabled={Boolean(operacaoHabilitacao)}
+                            onClick={() => setRenomearHabilitacao(null)}><X size={14} /></button>
+                        </> : <>
+                          <button type="button" title="Visualizar" aria-label={`Visualizar ${arquivo.name}`} disabled={Boolean(operacaoHabilitacao)}
+                            onClick={() => void abrirArquivoHabilitacao(arquivo.name)}><Eye size={14} /></button>
+                          <button type="button" title="Baixar" aria-label={`Baixar ${arquivo.name}`} disabled={Boolean(operacaoHabilitacao)}
+                            onClick={() => void abrirArquivoHabilitacao(arquivo.name, true)}><Download size={14} /></button>
+                          {canManageHabilitacao && <>
+                            <button type="button" title="Renomear" aria-label={`Renomear ${arquivo.name}`} disabled={Boolean(operacaoHabilitacao)}
+                              onClick={() => setRenomearHabilitacao({ nome: arquivo.name, novoNome: arquivo.name })}><Pencil size={14} /></button>
+                            <button type="button" title="Substituir arquivo" aria-label={`Substituir ${arquivo.name}`} disabled={Boolean(operacaoHabilitacao)}
+                              onClick={() => {
+                                arquivoParaSubstituir.current = arquivo.name;
+                                substituirHabilitacaoInput.current?.click();
+                              }}><Upload size={14} /></button>
+                            <button type="button" title="Excluir" aria-label={`Excluir ${arquivo.name}`} disabled={Boolean(operacaoHabilitacao)}
+                              onClick={() => setExcluirHabilitacao(arquivo.name)}><Trash2 size={14} /></button>
+                          </>}
+                        </>}
+                      </span></td>
+                    </tr>
                   ))}</tbody>
                 </table>
               )}
@@ -1792,6 +1902,17 @@ export default function Licitacoes() {
           </section>
         </SimpleModal>
       )}
+
+      <SapDoubleConfirmDialog
+        open={Boolean(excluirHabilitacao)}
+        onOpenChange={open => { if (!open && !operacaoHabilitacao) setExcluirHabilitacao(null); }}
+        title="Excluir documento da Habilitação Base"
+        description="O arquivo deixará de aparecer na Base para novas seleções."
+        finalDescription="As versões já fixadas nas licitações continuarão disponíveis."
+        details={[{ label: "Arquivo", value: excluirHabilitacao }]}
+        isPending={Boolean(operacaoHabilitacao)}
+        onConfirm={() => { if (excluirHabilitacao) void salvarAlteracaoHabilitacao(excluirHabilitacao, null); }}
+      />
 
       {canViewDocuments && modal === "documentos" && documentosLicitacao && (
         <SimpleModal title={`Documentos - ${documentosLicitacao.orgao} - ${documentosLicitacao.cidade}`} onClose={() => { setDocumentoVisualizado(null); setModal(null); }} wide>

@@ -1,4 +1,5 @@
-import { access, mkdir, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
+import { access, copyFile, lstat, mkdir, readFile, readdir, rename, rm, stat, unlink, writeFile } from "node:fs/promises";
+import { constants } from "node:fs";
 import path from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 import { getHomologationPool, isCommercialHomologation } from "./commercial-homologation";
@@ -331,12 +332,94 @@ export async function createLicitacaoDocumentFolder(base: string, relativePath: 
 
 export async function uploadLicitacaoDocument(base: string, relativePath: string, name: string, base64: string) {
   const resolved = resolveWithinLicitacao(base, relativePath, name);
-  const content = Buffer.from(base64, "base64");
-  if (!content.length) throw new Error("O arquivo está vazio.");
-  if (content.length > MAX_DOCUMENT_SIZE) throw new Error("O arquivo excede o limite de 25 MB.");
+  const content = validarConteudoDocumento(base64);
   if (isCommercialHomologation()) await insertDocument(resolved.targetPath, content);
   else await writeFile(resolved.targetPath, content, { flag: "wx" });
   return { success: true };
+}
+
+function validarConteudoDocumento(base64: string) {
+  const content = Buffer.from(base64, "base64");
+  if (!content.length) throw new Error("O arquivo está vazio.");
+  if (content.length > MAX_DOCUMENT_SIZE) throw new Error("O arquivo excede o limite de 25 MB.");
+  return content;
+}
+
+export async function alterarArquivoHabilitacao(
+  nome: string,
+  alteracao: { novoNome: string } | { base64: string } | null,
+) {
+  const base = LICITACOES_HABILITACAO_BASE;
+  const origem = resolveWithinLicitacao(base, "", nome).targetPath;
+  const destino = alteracao && "novoNome" in alteracao
+    ? resolveWithinLicitacao(base, "", alteracao.novoNome).targetPath
+    : origem;
+  const conteudo = alteracao && "base64" in alteracao ? validarConteudoDocumento(alteracao.base64) : null;
+  const pendente = await licitacaoSemVersaoHabilitacao(nome);
+  if (pendente !== undefined) {
+    throw new Error(`Confira e salve novamente a seleção da licitação #${pendente} para preservar o arquivo antes de alterá-lo na Base.`);
+  }
+
+  if (isCommercialHomologation()) {
+    const pool = getHomologationPool();
+    const key = documentKey(origem);
+    const filtro = "WHERE caminho=$1 AND conteudo IS NOT NULL";
+    const resultado = !alteracao
+      ? await pool.query(`DELETE FROM licitacoes_app.documentos ${filtro}`, [key])
+      : conteudo
+        ? await pool.query(`UPDATE licitacoes_app.documentos SET conteudo=$2, atualizado_em=now() ${filtro}`, [key, conteudo])
+        : await pool.query(
+          `UPDATE licitacoes_app.documentos SET caminho=$2, nome=$3, atualizado_em=now() ${filtro}`,
+          [key, documentKey(destino), path.win32.basename(destino)],
+        );
+    if (!resultado.rowCount) throw new Error("Arquivo não encontrado na Base.");
+  } else {
+    if (!(await lstat(origem)).isFile()) throw new Error("O item selecionado não é um arquivo.");
+    if (!alteracao) await unlink(origem);
+    else if (conteudo) {
+      await mkdir(selecoesHabilitacaoRoot, { recursive: true });
+      const temporario = path.win32.join(selecoesHabilitacaoRoot, `${randomUUID()}.tmp`);
+      try {
+        await writeFile(temporario, conteudo, { flag: "wx" });
+        await rename(temporario, origem);
+      } finally {
+        await rm(temporario, { force: true });
+      }
+    } else if (origem.toLowerCase() === destino.toLowerCase()) {
+      await rename(origem, destino);
+    } else {
+      await copyFile(origem, destino, constants.COPYFILE_EXCL);
+      try {
+        await unlink(origem);
+      } catch (error) {
+        await unlink(destino);
+        throw error;
+      }
+    }
+  }
+  return { success: true };
+}
+
+async function licitacaoSemVersaoHabilitacao(nome: string) {
+  if (isCommercialHomologation()) {
+    const { rows: [row] } = await getHomologationPool().query<{ id: string }>(
+      `SELECT substring(caminho FROM char_length($1::text)+1) AS id
+       FROM licitacoes_app.documentos
+       WHERE starts_with(caminho, $1) AND conteudo IS NOT NULL
+         AND EXISTS (
+           SELECT 1 FROM jsonb_array_elements(convert_from(conteudo, 'UTF8')::jsonb) AS item(valor)
+           WHERE jsonb_typeof(valor)='string' AND lower(valor #>> '{}')=lower($2)
+         )
+       LIMIT 1`,
+      [selecoesHabilitacaoPrefix, nome],
+    );
+    return row?.id;
+  }
+  const ids = await listarLicitacoesComHabilitacao();
+  for (const id of ids) {
+    const manifesto = await lerManifestoHabilitacao(id);
+    if (manifesto.some(item => typeof item === "string" && item.toLowerCase() === nome.toLowerCase())) return id;
+  }
 }
 
 export async function downloadLicitacaoDocument(base: string, relativePath: string, name: string) {

@@ -48,6 +48,7 @@ import { isLegacyEnvironmentUser } from "./local-login-users";
 import { listAudit } from "./system-audit";
 import {
   LICITACOES_HABILITACAO_BASE,
+  alterarArquivoHabilitacao,
   buildLicitacaoDocumentPath,
   baixarVersaoHabilitacao,
   createLicitacaoDocumentFolder,
@@ -1171,6 +1172,19 @@ export const appRouter = router({
         };
       }),
     habilitacaoBase: router({
+      alterarArquivo: protectedProcedure
+        .input(z.object({
+          nome: z.string().trim().min(1).max(255),
+          alteracao: z.union([
+            z.object({ novoNome: z.string().trim().min(1).max(255) }),
+            z.object({ base64: z.string().min(1).max(36_000_000) }),
+            z.null(),
+          ]),
+        }))
+        .mutation(async ({ ctx, input }) => {
+          await assertLicitacaoDocumentAccess(ctx.user, true);
+          return alterarArquivoHabilitacao(input.nome, input.alteracao);
+        }),
       baixarSelecionado: protectedProcedure
         .input(z.object({ id: z.number().int().positive(), nome: z.string().min(1).max(255) }))
         .mutation(async ({ ctx, input }) => {
