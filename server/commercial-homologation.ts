@@ -299,9 +299,12 @@ const commercialSearchFields = [
   commercialSearchDate("dados->>'dataEntrega'"),
 ];
 
+// Pedidos de controle interno dos gestores. Exclua das listagens comerciais,
+// mantendo a consulta direta por ID para os vínculos e históricos existentes.
 const commercialOrdersFilteredSql = `
   SELECT * FROM (${commercialOrdersSql}) pedidos
-  WHERE ($2::text IS NULL OR coalesce(status, dados->>'status', 'PENDENTE') = $2)
+  WHERE ($1::text IS NOT NULL OR pedido NOT IN ('3923', '6589'))
+    AND ($2::text IS NULL OR coalesce(status, dados->>'status', 'PENDENTE') = $2)
     AND ($3::text IS NULL OR coalesce(dados->>'prioridade', 'NORMAL') = $3)
     AND ($4::text IS NULL OR strpos(lower(coalesce(cliente, dados->>'cliente', '')), lower($4)) > 0)
     AND ($5::text IS NULL OR strpos(lower(pedido), lower($5)) > 0)
