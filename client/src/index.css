@@ -2795,6 +2795,7 @@ table :is(th, td) :where(a, button, input, select, textarea, label, span, strong
 .licitacao-documentos-preview iframe { display: block; width: 100%; height: min(calc(58 * var(--layout-dvh)), 640px); border: 0; }
 .licitacao-documentos-preview img { display: block; max-width: 100%; max-height: calc(58 * var(--layout-dvh)); margin: auto; object-fit: contain; }
 .licitacao-documentos-toolbar { display: flex; align-items: stretch; gap: 8px; margin-top: 12px; }
+.licitacao-habilitacao-search { flex: 1 1 260px; min-width: 0; max-width: 500px; border: 1px solid var(--sap-line); background: #fff; padding: 4px 8px; font: inherit; color: inherit; }
 .licitacao-documentos-new-folder { display: flex; flex: 1; min-width: 260px; gap: 6px; }
 .licitacao-documentos-new-folder input,
 .licitacao-documentos-rename { min-width: 0; flex: 1; border: 1px solid var(--sap-line); background: #fff; padding: 6px 8px; font: inherit; }

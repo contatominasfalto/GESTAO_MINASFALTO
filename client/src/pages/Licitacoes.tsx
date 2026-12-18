@@ -164,6 +164,10 @@ function normalizeText(value: unknown) {
   return String(value ?? "").toUpperCase();
 }
 
+function normalizarBuscaDocumento(value: string) {
+  return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+}
+
 function normalizeExternalUrl(value: unknown) {
   const text = String(value ?? "").trim();
   if (!text) return "";
@@ -454,6 +458,7 @@ export default function Licitacoes() {
   const [deleteDocumentoTarget, setDeleteDocumentoTarget] = useState<{ name: string; type: "folder" | "file" } | null>(null);
   const documentosFileInput = useRef<HTMLInputElement | null>(null);
   const habilitacaoFileInput = useRef<HTMLInputElement | null>(null);
+  const [buscaHabilitacao, setBuscaHabilitacao] = useState("");
   const substituirHabilitacaoInput = useRef<HTMLInputElement | null>(null);
   const arquivoParaSubstituir = useRef("");
   const [renomearHabilitacao, setRenomearHabilitacao] = useState<{ nome: string; novoNome: string } | null>(null);
@@ -521,6 +526,10 @@ export default function Licitacoes() {
   const habilitacao = trpc.licitacoes.habilitacaoBase.listar.useQuery(undefined, {
     enabled: canViewHabilitacao && (modal === "habilitacaoBase" || selecionandoHabilitacao),
   });
+  const termoHabilitacao = normalizarBuscaDocumento(buscaHabilitacao);
+  const arquivosHabilitacaoVisiveis = (habilitacao.data ?? []).filter(arquivo =>
+    normalizarBuscaDocumento(arquivo.name).includes(termoHabilitacao),
+  );
   const licitacoesComHabilitacao = trpc.licitacoes.habilitacaoBase.licitacoesComSelecao.useQuery(undefined, {
     enabled: canViewHabilitacao,
   });
@@ -1826,6 +1835,7 @@ export default function Licitacoes() {
           if (operacaoHabilitacao) return;
           setDocumentoVisualizado(null);
           setRenomearHabilitacao(null);
+          setBuscaHabilitacao("");
           setModal(null);
         }} wide>
           <section className="licitacao-documentos-modal">
@@ -1844,6 +1854,9 @@ export default function Licitacoes() {
                 <button type="button" className="desktop-action primary" disabled={Boolean(operacaoHabilitacao)} onClick={() => habilitacaoFileInput.current?.click()}><Upload size={14} /> Anexar arquivos</button>
               </>}
               <button type="button" className="desktop-action" disabled={Boolean(operacaoHabilitacao) || !habilitacao.isSuccess} onClick={() => void baixarPastaHabilitacao()}><Download size={14} /> Baixar pasta Habilitação</button>
+              <input className="licitacao-habilitacao-search" type="search" aria-label="Pesquisar arquivo pelo nome"
+                placeholder="Pesquisar arquivo pelo nome..." value={buscaHabilitacao}
+                onChange={event => setBuscaHabilitacao(event.target.value)} />
             </div>
             {canManageHabilitacao && <p>Limite de 25 MB por arquivo.</p>}
             {operacaoHabilitacao && <p role="status">{operacaoHabilitacao}</p>}
@@ -1860,10 +1873,12 @@ export default function Licitacoes() {
             <TableViewport className="licitacao-documentos-lista">
               {habilitacao.isLoading ? <p>Consultando documentos...</p> : habilitacao.isError ? (
                 <p role="alert">Não foi possível consultar os documentos. {habilitacao.error.message}</p>
-              ) : !habilitacao.data?.length ? <p>Nenhum documento anexado.</p> : (
+              ) : !habilitacao.data?.length ? <p>Nenhum documento anexado.</p> : !arquivosHabilitacaoVisiveis.length ? (
+                <p role="status">Nenhum arquivo encontrado para a pesquisa.</p>
+              ) : (
                 <table className="desktop-table">
                   <thead><tr><th>Arquivo</th><th>Tamanho</th><th>Ações</th></tr></thead>
-                  <tbody>{habilitacao.data.map(arquivo => (
+                  <tbody>{arquivosHabilitacaoVisiveis.map(arquivo => (
                     <tr key={arquivo.name}>
                       <td>{renomearHabilitacao?.nome === arquivo.name
                         ? <input className="licitacao-documentos-rename" aria-label="Novo nome do arquivo" autoFocus
