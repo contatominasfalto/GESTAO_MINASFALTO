@@ -136,6 +136,11 @@ function formatDateBR(value: unknown) {
   return `${match[3]}/${match[2]}/${match[1]}`;
 }
 
+function dataParaCampo(value: unknown) {
+  const text = String(value ?? "").trim().split("T")[0];
+  return text.replace(/^(\d{2})\/(\d{2})\/(\d{4})$/, "$3-$2-$1");
+}
+
 function getLocalDateKey(date = new Date()) {
   const year = date.getFullYear();
   const month = String(date.getMonth() + 1).padStart(2, "0");
@@ -488,6 +493,8 @@ export default function Licitacoes() {
   const [ataForm, setAtaForm] = useState<any>({ vendedorId: null, vendedorNome: "NA", validadeAta: "", quantidadeOriginal: 0, observacoes: "", alertaVencimento: true });
   const [ataTab, setAtaTab] = useState<"dados" | "adesoes">("dados");
   const [adesaoForm, setAdesaoForm] = useState<any>(emptyAdesaoForm);
+  const [erroAdesao, setErroAdesao] = useState("");
+  const adesaoFormRef = useRef<HTMLDivElement>(null);
   const [selectedAdesaoId, setSelectedAdesaoId] = useState<number | null>(null);
   const [openAdesaoGroups, setOpenAdesaoGroups] = useState<Record<number, boolean>>({});
   const [adesaoPedidoCrti, setAdesaoPedidoCrti] = useState("");
@@ -684,18 +691,20 @@ export default function Licitacoes() {
     },
     onError: (error) => toast.error(`Erro ao salvar ata: ${error.message}`),
   });
-  const saveAdesaoSuccess = () => {
+  const saveAdesaoSuccess = (result: NonNullable<typeof adesoes.data>) => {
     toast.success(adesaoForm.id ? "Adesão atualizada." : "Adesão cadastrada.");
+    if (selectedLicitacao) utils.licitacoes.adesoes.list.setData({ licitacaoId: selectedLicitacao.id }, result);
     setAdesaoForm(emptyAdesaoForm);
+    setErroAdesao("");
     invalidateAll();
   };
   const createAdesao = trpc.licitacoes.adesoes.create.useMutation({
     onSuccess: saveAdesaoSuccess,
-    onError: (error) => toast.error(`Erro ao cadastrar adesão: ${error.message}`),
+    onError: (error) => setErroAdesao(`Erro ao cadastrar adesão: ${error.message}`),
   });
   const updateAdesao = trpc.licitacoes.adesoes.update.useMutation({
     onSuccess: saveAdesaoSuccess,
-    onError: (error) => toast.error(`Erro ao atualizar adesão: ${error.message}`),
+    onError: (error) => setErroAdesao(`Erro ao atualizar adesão: ${error.message}`),
   });
   const deleteAdesao = trpc.licitacoes.adesoes.delete.useMutation({
     onSuccess: () => { toast.success("Adesão excluída."); setAdesaoForm(emptyAdesaoForm); invalidateAll(); },
@@ -1263,6 +1272,7 @@ export default function Licitacoes() {
     hydratedAtaId.current = null;
     setAtaTab("dados");
     setAdesaoForm(emptyAdesaoForm);
+    setErroAdesao("");
     setSelectedAdesaoId(null);
     setOpenAdesaoGroups({});
     setAdesaoPedidoCrti("");
@@ -1280,8 +1290,13 @@ export default function Licitacoes() {
 
   const submitAdesao = () => {
     if (!selectedLicitacao) return;
+    setErroAdesao("");
+    if (adesaoForm.id ? !canUpdate : !canCreate) {
+      setErroAdesao("Seu usuário não possui permissão para esta operação.");
+      return;
+    }
     if (!String(adesaoForm.orgaoAderente || "").trim()) {
-      toast.error("Informe o órgão aderente.");
+      setErroAdesao("Informe o órgão aderente.");
       return;
     }
     const payload = {
@@ -1295,6 +1310,14 @@ export default function Licitacoes() {
     };
     if (adesaoForm.id) updateAdesao.mutate({ id: adesaoForm.id, data: payload });
     else createAdesao.mutate(payload);
+  };
+
+  const editarAdesao = (item: any) => {
+    if (!canUpdate || createAdesao.isPending || updateAdesao.isPending) return;
+    setErroAdesao("");
+    setAdesaoForm({ id: item.id, orgaoAderente: item.orgaoAderente || "", dataAdesao: dataParaCampo(item.dataAdesao), quantidade: numberValue(item.quantidade), entregue: Boolean(item.entregue), dataEntrega: dataParaCampo(item.dataEntrega), observacoes: item.observacoes || "" });
+    adesaoFormRef.current?.scrollIntoView({ block: "nearest" });
+    adesaoFormRef.current?.querySelector("input")?.focus({ preventScroll: true });
   };
 
   const submitPedidoCrti = (licitacao: Licitacao) => {
@@ -2076,7 +2099,7 @@ export default function Licitacoes() {
                 <span><small>Saldo coletivo</small><strong>{formatDecimal(adesoes.data?.saldoColetivo || 0)}</strong></span>
               </div>
 
-              <div className="licitacao-adesao-form">
+              <div className="licitacao-adesao-form" ref={adesaoFormRef}>
                 <TextField label="Órgão Aderente" value={adesaoForm.orgaoAderente} onChange={(value) => setAdesaoForm((current: any) => ({ ...current, orgaoAderente: normalizeText(value) }))} />
                 <TextField label="Data da Adesão" type="date" value={adesaoForm.dataAdesao} onChange={(value) => setAdesaoForm((current: any) => ({ ...current, dataAdesao: value }))} />
                 <TextField label="Quantidade" type="number" value={adesaoForm.quantidade} onChange={(value) => setAdesaoForm((current: any) => ({ ...current, quantidade: Number(value) }))} />
@@ -2087,9 +2110,10 @@ export default function Licitacoes() {
                 {adesaoForm.entregue && <TextField label="Data da Entrega" type="date" value={adesaoForm.dataEntrega} onChange={(value) => setAdesaoForm((current: any) => ({ ...current, dataEntrega: value }))} />}
                 <label className="licitacao-field licitacao-adesao-observacoes"><span>Observações</span><textarea value={adesaoForm.observacoes} onChange={(event) => setAdesaoForm((current: any) => ({ ...current, observacoes: normalizeText(event.target.value) }))} /></label>
                 <div className="licitacao-adesao-actions">
-                  {adesaoForm.id && <button type="button" className="desktop-action" onClick={() => setAdesaoForm(emptyAdesaoForm)}><X size={14} /> Cancelar</button>}
-                  <button type="button" className="desktop-action primary" disabled={createAdesao.isPending || updateAdesao.isPending} onClick={submitAdesao}><Save size={14} /> {adesaoForm.id ? "Atualizar Adesão" : "Cadastrar Adesão"}</button>
+                  {adesaoForm.id && <button type="button" className="desktop-action" disabled={updateAdesao.isPending} onClick={() => { setAdesaoForm(emptyAdesaoForm); setErroAdesao(""); }}><X size={14} /> Cancelar</button>}
+                  <button type="button" className="desktop-action primary" disabled={createAdesao.isPending || updateAdesao.isPending || (adesaoForm.id ? !canUpdate : !canCreate)} onClick={submitAdesao}><Save size={14} /> {createAdesao.isPending || updateAdesao.isPending ? "Salvando..." : adesaoForm.id ? "Atualizar Adesão" : "Cadastrar Adesão"}</button>
                 </div>
+                {erroAdesao && <p className="licitacao-adesao-error" role="alert">{erroAdesao}</p>}
               </div>
 
               <TableViewport className="desktop-table-scroll licitacao-adesoes-table-wrap">
@@ -2100,7 +2124,7 @@ export default function Licitacoes() {
                       const isOpen = Boolean(openAdesaoGroups[item.id]);
                       return (
                         <Fragment key={item.id}>
-                          <tr className={`licitacao-adesao-group-row${isOpen ? " is-open" : ""}`}>
+                          <tr className={`licitacao-adesao-group-row${isOpen ? " is-open" : ""}${adesaoForm.id === item.id ? " is-editing" : ""}`}>
                             <td><button type="button" className={`mini-icon-button licitacao-adesao-toggle${isOpen ? " is-open" : ""}`} aria-expanded={isOpen} title={isOpen ? "Recolher detalhes da adesão" : "Expandir detalhes da adesão"} onClick={() => { setSelectedAdesaoId(item.id); setAdesaoPedidoCrti(""); setOpenAdesaoGroups({ [item.id]: !isOpen }); }}>{isOpen ? "-" : "+"}</button></td>
                             <td>{normalizeText(item.orgaoAderente)}</td>
                             <td>{formatDateBR(item.dataAdesao)}</td>
@@ -2110,7 +2134,7 @@ export default function Licitacoes() {
                             <td className="num">{item.totalPedidos || 0}</td>
                             <td className="num">{formatSaldoEntrega(item.saldoEntrega)}</td>
                             <td className="actions">
-                              <button type="button" className="mini-icon-button" title="Editar adesão" onClick={() => setAdesaoForm({ id: item.id, orgaoAderente: item.orgaoAderente || "", dataAdesao: item.dataAdesao || "", quantidade: numberValue(item.quantidade), entregue: Boolean(item.entregue), dataEntrega: item.dataEntrega || "", observacoes: item.observacoes || "" })}><Pencil size={14} /></button>
+                              <button type="button" className="mini-icon-button" title={canUpdate ? "Editar adesão" : "Sem permissão de edição"} aria-label="Editar adesão" aria-pressed={adesaoForm.id === item.id} disabled={!canUpdate || createAdesao.isPending || updateAdesao.isPending} onClick={() => editarAdesao(item)}><Pencil size={14} /></button>
                               <button type="button" className="mini-icon-button danger" title="Excluir adesão" onClick={() => setDeleteAdesaoTarget({ adesao: item, licitacao: selectedLicitacao })}><Trash2 size={14} /></button>
                             </td>
                           </tr>

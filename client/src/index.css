@@ -3175,6 +3175,8 @@ table :is(th, td) :where(a, button, input, select, textarea, label, span, strong
   gap: 8px;
 }
 
+.licitacao-adesao-error { grid-column: 1 / -1; margin: 0; color: #a32525; }
+
 .licitacao-adesoes-table-wrap {
   flex: 0 0 auto !important;
   height: calc(calc(90 * var(--layout-vh)) - 350px) !important;
@@ -3246,7 +3248,7 @@ table :is(th, td) :where(a, button, input, select, textarea, label, span, strong
   border-right: 2px solid #8fa8bf;
 }
 
-.licitacao-adesoes-table > tbody > .licitacao-adesao-group-row.is-open > td {
+.licitacao-adesoes-table > tbody > .licitacao-adesao-group-row:is(.is-open, .is-editing) > td {
   border-top-color: #f4f7fb;
   border-bottom-color: #6f8da8;
   background: linear-gradient(#fff9e8, #f3dfaa) !important;

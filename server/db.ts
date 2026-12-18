@@ -3287,18 +3287,16 @@ export async function createLicitacaoAdesao(data: LicitacaoAdesaoInput) {
 export async function updateLicitacaoAdesao(id: number, data: LicitacaoAdesaoInput) {
   const pool = await getLicitacaoPool();
   const prepared = await prepareLicitacaoAdesao(pool, data, id);
-  await pool.query(
+  const [result] = await pool.query<mysql.ResultSetHeader>(
     `UPDATE licitacao_adesoes SET
-      orgaoAderente = ?, dataAdesao = ?, quantidade = ?, entregue = ?, dataEntrega = ?, pedidoCrti = ?,
-      clienteCrti = ?, dataPedidoCrti = ?, statusPedidoCrti = ?, quantidadePedidoCrti = ?,
-      valorTotalPedidoCrti = ?, observacoes = ?
+      orgaoAderente = ?, dataAdesao = ?, quantidade = ?, entregue = ?, dataEntrega = ?, observacoes = ?
     WHERE id = ? AND licitacaoId = ?`,
     [
       data.orgaoAderente.trim(), data.dataAdesao || "", prepared.quantidade, prepared.entregue,
-      prepared.entregue ? data.dataEntrega || "" : "", null,
-      "", "", "", 0, 0, data.observacoes || "", id, data.licitacaoId,
+      prepared.entregue ? data.dataEntrega || "" : "", data.observacoes || "", id, data.licitacaoId,
     ],
   );
+  if (!result.affectedRows) throw new Error("Adesão não encontrada nesta licitação.");
   return listLicitacaoAdesoes(data.licitacaoId);
 }
 
